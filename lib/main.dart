@@ -22,7 +22,18 @@ import 'services/push_notification_service.dart';
 import 'widgets/india_city_picker_sheet.dart';
 import 'data/job_taxonomy_catalog.dart';
 import 'screens/job_taxonomy_selection_screen.dart';
+import 'screens/seeker_job_detail_screen.dart';
+import 'widgets/job_type_filter_picker.dart';
+import 'widgets/searchable_location_picker.dart';
 import 'widgets/shift_timing_picker.dart';
+import 'widgets/app_bottom_nav_bar.dart';
+import 'theme/jobtree_theme.dart';
+import 'services/product_tour_service.dart';
+import 'widgets/product_tour/jobtree_product_tour.dart';
+import 'widgets/ui/jobtree_card.dart';
+import 'widgets/ui/jobtree_profile_tile.dart';
+import 'widgets/ui/jobtree_page_header.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 
 /// Android SMS Retriever: 11-char app hash for `/auth/send-otp` body field `smsAppHash`.
 Future<String?> androidSmsRetrieverHash() async {
@@ -34,8 +45,9 @@ Future<String?> androidSmsRetrieverHash() async {
   return null;
 }
 
-void showJobtreeImagePreview(BuildContext context, String url) {
+void showJobtreeImagePreview(BuildContext context, String url, {VoidCallback? onDelete, bool hindi = true}) {
   if (url.isEmpty) return;
+  final deleteLabel = hindi ? 'delete karein' : 'Delete';
   showDialog<void>(
     context: context,
     barrierColor: Colors.black87,
@@ -44,7 +56,6 @@ void showJobtreeImagePreview(BuildContext context, String url) {
         backgroundColor: Colors.black,
         insetPadding: const EdgeInsets.all(12),
         child: Stack(
-          alignment: Alignment.topRight,
           children: [
             Center(
               child: InteractiveViewer(
@@ -67,15 +78,82 @@ void showJobtreeImagePreview(BuildContext context, String url) {
                 ),
               ),
             ),
-            IconButton(
-              icon: const Icon(Icons.close, color: Colors.white),
-              onPressed: () => Navigator.pop(ctx),
+            Positioned(
+              top: 0,
+              right: 0,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (onDelete != null)
+                    TextButton(
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        onDelete();
+                      },
+                      child: Text(deleteLabel, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+                    ),
+                  IconButton(
+                    icon: const Icon(Icons.close, color: Colors.white),
+                    onPressed: () => Navigator.pop(ctx),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
       );
     },
   );
+}
+
+Map<String, dynamic> jobtreeNormalizeSeeker(Map<String, dynamic> seeker) {
+  final m = Map<String, dynamic>.from(seeker);
+  if ((m['profilePhotoUrl'] ?? '').toString().isEmpty && m['profilePhoto'] != null) {
+    m['profilePhotoUrl'] = m['profilePhoto'];
+  }
+  if (m['profileCompletionPercent'] == null && m['profileCompletion'] != null) {
+    m['profileCompletionPercent'] = m['profileCompletion'];
+  }
+  return m;
+}
+
+String jobtreeRoleDisplayLabel({
+  required String? jobRole,
+  String? customRoleName,
+  JobTaxonomyCatalog? taxonomy,
+  required bool hindi,
+}) {
+  final custom = customRoleName?.trim();
+  if (custom != null && custom.isNotEmpty) return custom;
+  final role = jobRole?.trim() ?? '';
+  if (role.isEmpty) return '—';
+  return taxonomy?.categoryLabel(role, hindi) ??
+      JobTaxonomyCatalog.toTitleCase(role.replaceAll('_', ' '));
+}
+
+bool jobtreeIsVideoUrl(String url) {
+  final path = url.split('?').first.toLowerCase();
+  return path.endsWith('.mp4') ||
+      path.endsWith('.mov') ||
+      path.endsWith('.webm') ||
+      path.endsWith('.mkv') ||
+      path.endsWith('.m4v');
+}
+
+Future<void> jobtreeOpenMediaUrl(BuildContext context, String url, {bool hindi = true}) async {
+  if (url.isEmpty) return;
+  if (jobtreeIsLocalMediaPath(url) || jobtreeIsVideoUrl(url)) {
+    final uri = Uri.parse(url.startsWith('http') ? url : 'file://$url');
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } else if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(hindi ? 'वीडियो नहीं खुल सका' : 'Could not open video')),
+      );
+    }
+    return;
+  }
+  showJobtreeImagePreview(context, url, hindi: hindi);
 }
 
 /// Content-Type for direct API upload (prefer picker MIME, then extension).
@@ -213,13 +291,7 @@ class JobtreeApp extends StatelessWidget {
       navigatorKey: navigatorKey,
       title: 'Jobtree',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF3D3D7B),
-          brightness: Brightness.light,
-        ),
-        useMaterial3: true,
-      ),
+      theme: JobtreeTheme.light(),
       builder: (context, child) {
         if (child == null) return const SizedBox.shrink();
         final mq = MediaQuery.of(context);
@@ -319,7 +391,7 @@ class JobtreeSplashLogo extends StatelessWidget {
             ),
             SizedBox(height: gap),
             Transform.translate(
-              offset: Offset(-textW * 0.06, textOffsetY),
+              offset: Offset(-textW * 0.03, textOffsetY),
               child: SvgPicture.asset(
                 'assets/images/logo_tm_text.svg',
                 width: textW,
@@ -345,34 +417,42 @@ class SplashScreen extends StatefulWidget {
 class _SplashScreenState extends State<SplashScreen>
     with TickerProviderStateMixin {
   late AnimationController _controller;
+  late AnimationController _pulseController;
   late Animation<double> _iconAnimation;
   late Animation<double> _textAnimation;
+  late Animation<double> _fadeIn;
 
   @override
   void initState() {
     super.initState();
     _controller = AnimationController(
-      duration: const Duration(milliseconds: 2500),
+      duration: const Duration(milliseconds: 2200),
       vsync: this,
     );
+    _pulseController = AnimationController(
+      duration: const Duration(milliseconds: 1400),
+      vsync: this,
+    )..repeat(reverse: true);
 
     _iconAnimation = Tween<double>(begin: 1.0, end: 0.0).animate(
       CurvedAnimation(
         parent: _controller,
-        curve: const Interval(0.0, 0.75, curve: Curves.bounceOut),
+        curve: const Interval(0.0, 0.7, curve: Curves.easeOutCubic),
       ),
     );
 
     _textAnimation = Tween<double>(begin: 1.0, end: 0.0).animate(
       CurvedAnimation(
         parent: _controller,
-        curve: const Interval(0.0, 0.75, curve: Curves.bounceOut),
+        curve: const Interval(0.0, 0.7, curve: Curves.easeOutCubic),
       ),
     );
 
+    _fadeIn = CurvedAnimation(parent: _controller, curve: Curves.easeIn);
+
     _controller.forward();
 
-    Future.delayed(const Duration(milliseconds: 3500), () {
+    Future.delayed(const Duration(milliseconds: 2800), () {
       if (mounted) _checkAuthAndNavigate();
     });
   }
@@ -422,6 +502,7 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   void dispose() {
     _controller.dispose();
+    _pulseController.dispose();
     super.dispose();
   }
 
@@ -430,23 +511,99 @@ class _SplashScreenState extends State<SplashScreen>
     final screenHeight = MediaQuery.of(context).size.height;
 
     return Scaffold(
-      backgroundColor: Colors.white,
-      body: SizedBox(
+      body: Container(
         width: double.infinity,
         height: double.infinity,
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Color(0xFFF7F8FC),
+              Color(0xFFEEEEF8),
+              Color(0xFFFDF8EE),
+            ],
+          ),
+        ),
         child: AnimatedBuilder(
-          animation: _controller,
+          animation: Listenable.merge([_controller, _pulseController]),
           builder: (context, child) {
-            // Cap merge travel so small phones don't show a huge icon/text gap mid-animation.
-            final mergeTravel = math.min(screenHeight * 0.22, 120.0);
+            final mergeTravel = math.min(screenHeight * 0.18, 100.0);
             final iconOffset = -mergeTravel * _iconAnimation.value;
             final textOffset = mergeTravel * _textAnimation.value;
+            final pulse = 1.0 + (_pulseController.value * 0.025);
 
-            return Center(
-              child: JobtreeSplashLogo(
-                iconOffsetY: iconOffset,
-                textOffsetY: textOffset,
-              ),
+            return Stack(
+              alignment: Alignment.center,
+              children: [
+                Positioned(
+                  top: screenHeight * 0.12,
+                  child: Opacity(
+                    opacity: 0.35 + (_fadeIn.value * 0.25),
+                    child: Container(
+                      width: 220,
+                      height: 220,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: RadialGradient(
+                          colors: [
+                            JobtreeColors.primary.withValues(alpha: 0.12),
+                            Colors.transparent,
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Opacity(
+                  opacity: _fadeIn.value,
+                  child: Transform.scale(
+                    scale: pulse,
+                    child: JobtreeSplashLogo(
+                      iconOffsetY: iconOffset,
+                      textOffsetY: textOffset,
+                    ),
+                  ),
+                ),
+                Positioned(
+                  bottom: math.max(48.0, screenHeight * 0.08),
+                  left: 0,
+                  right: 0,
+                  child: Opacity(
+                    opacity: _fadeIn.value,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox(
+                          width: 28,
+                          height: 28,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.5,
+                            color: JobtreeColors.primary.withValues(alpha: 0.7),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          'Jobtree',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                            color: JobtreeColors.textSecondary.withValues(alpha: 0.8),
+                            letterSpacing: 0.5,
+                          ),
+                        )
+                            .animate(onPlay: (c) => c.repeat(reverse: true))
+                            .fadeIn(duration: 600.ms)
+                            .then()
+                            .shimmer(
+                              duration: 1800.ms,
+                              color: JobtreeColors.primary.withValues(alpha: 0.25),
+                            ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             );
           },
         ),
@@ -635,122 +792,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       body: SafeArea(
         child: Column(
               children: [
-                // Language Selector
-                Padding(
-                  padding: AppResponsive.screenPaddingHV(context, vertical: 12),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      Theme(
-                        data: Theme.of(context).copyWith(
-                          highlightColor: Colors.transparent,
-                          splashColor: Colors.transparent,
-                          hoverColor: Colors.grey.shade100,
-                          listTileTheme: ListTileThemeData(
-                            selectedColor: Colors.grey.shade700,
-                            selectedTileColor: Colors.transparent,
-                          ),
-                        ),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                          decoration: BoxDecoration(
-                            border: Border.all(color: Colors.grey.shade300),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: DropdownButton<Language>(
-                            value: _selectedLanguage,
-                            icon: Icon(Icons.keyboard_arrow_down, size: 18, color: Colors.grey.shade600),
-                            underline: const SizedBox(),
-                            borderRadius: BorderRadius.circular(12),
-                            dropdownColor: Colors.white,
-                            style: TextStyle(
-                              fontSize: 14,
-                              color: Colors.grey.shade700,
-                            ),
-                            menuMaxHeight: 150,
-                            selectedItemBuilder: (BuildContext context) {
-                              return [
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(Icons.language, size: 18, color: Colors.grey.shade600),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      'English',
-                                      style: TextStyle(
-                                        fontSize: 14,
-                                        color: Colors.grey.shade700,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(Icons.language, size: 18, color: Colors.grey.shade600),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      'हिंदी',
-                                      style: TextStyle(
-                                        fontSize: 14,
-                                        color: Colors.grey.shade700,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ];
-                            },
-                            items: [
-                            DropdownMenuItem<Language>(
-                              value: Language.english,
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(Icons.language, size: 18, color: Colors.grey.shade600),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    'English',
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      color: Colors.grey.shade700,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            DropdownMenuItem<Language>(
-                              value: Language.hindi,
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(Icons.language, size: 18, color: Colors.grey.shade600),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    'हिंदी',
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      color: Colors.grey.shade700,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                          onChanged: (Language? newLanguage) {
-                            if (newLanguage != null) {
-                              setState(() {
-                                _selectedLanguage = newLanguage;
-                                _cachedPages = null; // Invalidate cache when language changes
-                              });
-                            }
-                          },
-                        ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
                 // PageView
                 Expanded(
                   child: PageView.builder(
@@ -772,7 +813,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
             // Page Indicators
             Padding(
-              padding: const EdgeInsets.only(bottom: 20),
+              padding: const EdgeInsets.only(bottom: 12),
               child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
                 children: List.generate(
@@ -793,6 +834,23 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               ),
             ),
 
+            // Language — full-width tappable row below carousel
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+              child: JobtreeLanguagePicker(
+                value: _selectedLanguage,
+                onChanged: (Language? newLanguage) {
+                  if (newLanguage != null) {
+                    setState(() {
+                      _selectedLanguage = newLanguage;
+                      _cachedPages = null;
+                    });
+                  }
+                },
+                expanded: true,
+              ),
+            ),
+
             // Get Started Button
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 30),
@@ -800,6 +858,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 width: double.infinity,
                 height: 56,
                 child: ElevatedButton(
+                  autofocus: false,
                   onPressed: () {
                     Navigator.push(
                       context,
@@ -840,6 +899,101 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 // ============== LANGUAGE SUPPORT ==============
 enum Language { english, hindi }
 
+/// Visible language control: label + globe dropdown (used on onboarding and auth screens).
+class JobtreeLanguagePicker extends StatelessWidget {
+  final Language value;
+  final ValueChanged<Language?> onChanged;
+  final bool expanded;
+
+  const JobtreeLanguagePicker({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.expanded = false,
+  });
+
+  void _openPicker(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => SafeArea(
+        child: Container(
+          margin: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.language, color: Color(0xFF3D3D7B)),
+                title: const Text('हिंदी'),
+                trailing: value == Language.hindi ? const Icon(Icons.check, color: Color(0xFF3D3D7B)) : null,
+                onTap: () {
+                  onChanged(Language.hindi);
+                  Navigator.pop(ctx);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.language, color: Color(0xFF3D3D7B)),
+                title: const Text('English'),
+                trailing: value == Language.english ? const Icon(Icons.check, color: Color(0xFF3D3D7B)) : null,
+                onTap: () {
+                  onChanged(Language.english);
+                  Navigator.pop(ctx);
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final label = value == Language.hindi ? 'हिंदी' : 'English';
+    final child = Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () => _openPicker(context),
+        borderRadius: BorderRadius.circular(24),
+        child: Container(
+          width: expanded ? double.infinity : null,
+          padding: EdgeInsets.symmetric(horizontal: expanded ? 16 : 12, vertical: expanded ? 14 : 8),
+          decoration: BoxDecoration(
+            color: const Color(0xFF3D3D7B).withValues(alpha: 0.06),
+            border: Border.all(color: const Color(0xFF3D3D7B).withValues(alpha: 0.35)),
+            borderRadius: BorderRadius.circular(24),
+          ),
+          child: Row(
+            mainAxisSize: expanded ? MainAxisSize.max : MainAxisSize.min,
+            mainAxisAlignment: expanded ? MainAxisAlignment.center : MainAxisAlignment.start,
+            children: [
+              const Icon(Icons.language, size: 20, color: Color(0xFF3D3D7B)),
+              const SizedBox(width: 8),
+              Text(
+                expanded ? 'भाषा चुनें / Choose language' : 'भाषा चुनें / Choose language',
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF3D3D7B),
+                ),
+              ),
+              if (expanded) const Spacer(),
+              if (!expanded) ...[
+                const SizedBox(width: 6),
+                Text(label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF121A2C))),
+              ],
+              const SizedBox(width: 4),
+              const Icon(Icons.keyboard_arrow_down, size: 20, color: Color(0xFF3D3D7B)),
+            ],
+          ),
+        ),
+      ),
+    );
+    return child;
+  }
+}
+
 class AppLocalizations {
   final Language language;
 
@@ -851,8 +1005,8 @@ class AppLocalizations {
       : 'Find Jobs Near You';
 
   String get page1Subtitle => language == Language.hindi
-      ? 'अपने क्षेत्र के पास नौकरी देने वाले सैलून और ब्यूटी शॉप्स खोजें।'
-      : 'Discover salons and beauty shops hiring close to your area.';
+      ? 'अपने पसंद के location के salon/spa/beauty clinic में job ढूँढें'
+      : 'Search jobs in nearest salons/spas/beauty clinics';
 
   // Onboarding Page 2
   String get page2Title => language == Language.hindi
@@ -869,8 +1023,8 @@ class AppLocalizations {
       : 'Build Your Profile';
 
   String get page3Subtitle => language == Language.hindi
-      ? 'अधिक नौकरी कॉल पाने के लिए अपनी फोटो, कौशल और अनुभव जोड़ें।'
-      : 'Add your photo, skills, and experience to get more job calls.';
+      ? 'job के लिए अधिक call पाने के लिए अपने काम की photo/video, skill set और अपना photo डालें'
+      : 'Add work photos/videos, skills, and your photo to get more job calls';
 
   // Buttons
   String get getStartedButton => language == Language.hindi ? 'शुरू करें →' : 'Get Started →';
@@ -1044,12 +1198,12 @@ class AppLocalizations {
       ? 'ज़्यादा उम्मीदवार पाने के लिए और जॉब डिटेल्स डालें'
       : 'Add more job details to get more applicants';
   String get improveJob => language == Language.hindi ? 'और जॉब डिटेल्स डालें' : 'Add more job details';
-  String get viewJob => language == Language.hindi ? 'किसने आवेदन किया – देखें' : 'See applicants';
+  String get viewJob => language == Language.hindi ? 'किसने अप्लाई किया – देखें' : 'See who applied';
   String get goToDashboard => language == Language.hindi ? 'डैशबोर्ड पर जाएं' : 'Go to Dashboard';
   String get jobProfileComplete => language == Language.hindi ? 'जॉब प्रोफ़ाइल' : 'Job profile';
   
   // Home Screen
-  String get searchCandidates => language == Language.hindi ? 'उम्मीदवार खोजें' : 'Search candidates';
+  String get searchCandidates => language == Language.hindi ? 'कैंडिडेट खोजें' : 'Search candidates';
   String get all => language == Language.hindi ? 'सभी' : 'All';
   String get shortlisted => language == Language.hindi ? 'शॉर्टलिस्ट' : 'Shortlisted';
   String get interviewed => language == Language.hindi ? 'इंटरव्यू' : 'Interviewed';
@@ -1059,22 +1213,22 @@ class AppLocalizations {
   String get jobStatusLive => language == Language.hindi ? 'लाइव' : 'Live';
   String get jobComplete => language == Language.hindi ? 'जॉब % पूरी' : 'Job % complete';
   String get improveJobCTA => language == Language.hindi ? 'और जॉब डिटेल्स डालें' : 'Add more job details';
-  String get viewJobCTA => language == Language.hindi ? 'किसने आवेदन किया – देखें' : 'See applicants';
+  String get viewJobCTA => language == Language.hindi ? 'किसने अप्लाई किया – देखें' : 'See who applied';
   String get jobDetailsCheck => language == Language.hindi ? 'विवरण देखें' : 'Check details';
   String get tapAgainToExit => language == Language.hindi ? 'बाहर निकलने के लिए फिर दबाएं' : 'Tap again to exit';
 
   // ========== OWNER CANDIDATE MANAGEMENT ==========
-  String get candidateListTitle => language == Language.hindi ? 'किसने आवेदन किया' : 'See applicants';
+  String get candidateListTitle => language == Language.hindi ? 'किसने अप्लाई किया' : 'Who applied';
   String get totalApplications => language == Language.hindi ? 'कुल आवेदन' : 'Total Applications';
   String get noApplicationsYet => language == Language.hindi ? 'अभी तक कोई आवेदन नहीं आया' : 'No applications received yet';
   String get noApplicationsSubtext => language == Language.hindi ? 'जब कोई इस जॉब के लिए आवेदन करेगा, तो यहाँ दिखेगा' : 'When someone applies for this job, they will appear here';
-  String get statusApplied => language == Language.hindi ? 'आवेदित' : 'Applied';
+  String get statusApplied => language == Language.hindi ? 'अप्लाई किया' : 'Applied';
   String get statusShortlisted => language == Language.hindi ? 'शॉर्टलिस्ट' : 'Shortlisted';
   String get statusInterview => language == Language.hindi ? 'इंटरव्यू' : 'Interview';
   String get statusRejected => language == Language.hindi ? 'अस्वीकृत' : 'Rejected';
   String get statusHired => language == Language.hindi ? 'हायर्ड ✓' : 'Hired ✓';
   String get shortlistAction => language == Language.hindi ? 'शॉर्टलिस्ट करें' : 'Shortlist';
-  String get rejectAction => language == Language.hindi ? 'अस्वीकार' : 'Reject';
+  String get rejectAction => language == Language.hindi ? 'अस्वीकार करें' : 'Reject';
   String get moveToInterviewAction => language == Language.hindi ? 'इंटरव्यू में ले जाएं' : 'Move to Interview';
   String get markHiredAction => language == Language.hindi ? 'हायर करें' : 'Mark Hired';
   String get statusUpdateSuccess => language == Language.hindi ? 'स्टेटस अपडेट हो गया' : 'Status updated successfully';
@@ -1087,7 +1241,7 @@ class AppLocalizations {
   String get loadingCandidates => language == Language.hindi ? 'उम्मीदवार लोड हो रहे हैं...' : 'Loading candidates...';
   String get errorLoadingCandidates => language == Language.hindi ? 'उम्मीदवार लोड नहीं हो सके' : 'Failed to load candidates';
   String get retry => language == Language.hindi ? 'फिर कोशिश करें' : 'Retry';
-  String get applicantsCountLabel => language == Language.hindi ? 'आवेदक' : 'Applicants';
+  String get applicantsCountLabel => language == Language.hindi ? 'अप्लिकेशन आई' : 'application(s)';
   String get allPositionsFilled => language == Language.hindi ? 'सभी पद भर गए हैं' : 'All positions filled';
   String get vacancyLimitReached => language == Language.hindi ? 'इस जॉब के सभी पद भर चुके हैं' : 'Vacancy limit reached for this job';
   String get hiredLabel => language == Language.hindi ? 'हायर्ड' : 'Hired';
@@ -1112,7 +1266,7 @@ class AppLocalizations {
   String get positionFilled => language == Language.hindi ? 'पद भर गया' : 'Position Filled';
 
   // ========== INTERVIEW SCHEDULING ==========
-  String get scheduleInterview => language == Language.hindi ? 'इंटरव्यू शेड्यूल करें' : 'Schedule Interview';
+  String get scheduleInterview => language == Language.hindi ? 'इंटरव्यू फिक्स करें' : 'Schedule Interview';
   String get rescheduleInterview => language == Language.hindi ? 'रीशेड्यूल करें' : 'Reschedule';
   String get markInterviewComplete => language == Language.hindi ? 'इंटरव्यू पूरा हुआ' : 'Mark Completed';
   String get interviewScheduled => language == Language.hindi ? 'इंटरव्यू शेड्यूल' : 'Interview Scheduled';
@@ -1152,18 +1306,20 @@ class AppLocalizations {
   String get addMissingDetails =>
       language == Language.hindi
           ? 'बेहतर उम्मीदवार पाने के लिए छूटी हुई जानकारी जोड़ें'
-          : 'Add remaining details to get better candidates';
+          : 'Add missing details to get better candidates';
+  String get ownerLiveJobsHeader =>
+      language == Language.hindi ? 'आपकी पोस्ट की हुई लाइव जॉब्स' : 'Your posted live jobs';
   String get completeNow =>
-      language == Language.hindi ? 'प्रोफ़ाइल डिटेल्स पूरी करें' : 'Complete profile details';
+      language == Language.hindi ? 'प्रोफ़ाइल विवरण जोड़ें' : 'Add profile details';
   String get home => language == Language.hindi ? 'होम' : 'Home';
   String get candidates => language == Language.hindi ? 'सभी कैंडिडेट देखें' : 'See all candidates';
   String get ownerApplicantsTab =>
       language == Language.hindi ? 'सभी कैंडिडेट देखें' : 'See all candidates';
   String get allApplicantsTitle =>
-      language == Language.hindi ? 'सभी कैंडिडेट' : 'All candidates';
+      language == Language.hindi ? 'सभी कैंडिडेट देखें' : 'See all candidates';
   String get filterApplicants => language == Language.hindi ? 'फ़िल्टर' : 'Filter';
   String get applicantFiltersTitle =>
-      language == Language.hindi ? 'कैंडिडेट खोजें' : 'Search candidates';
+      language == Language.hindi ? 'पसंदीदा जॉब टाइप व लोकेशन' : 'Preferred job type & location';
   String get allJobTypesFilter => language == Language.hindi ? 'सभी जॉब टाइप' : 'All job types';
   String get allCitiesFilter => language == Language.hindi ? 'सभी शहर' : 'All cities';
   String get applyFilters => language == Language.hindi ? 'दिखाएँ' : 'Show results';
@@ -1186,7 +1342,7 @@ class AppLocalizations {
   
   // Summary labels
   String get roleLabel => language == Language.hindi ? 'जॉब टाइप' : 'Job type';
-  String get locationLabel => language == Language.hindi ? 'स्थान' : 'Location';
+  String get locationLabel => language == Language.hindi ? 'लोकेशन' : 'Location';
   String get salaryLabel => language == Language.hindi ? 'वेतन सीमा' : 'Salary range';
   String get workTypeLabel => language == Language.hindi ? 'काम का प्रकार' : 'Work Type';
   String get experienceLabel => language == Language.hindi ? 'अनुभव' : 'Experience';
@@ -1257,7 +1413,9 @@ class AppLocalizations {
   String get contactNumberHint => language == Language.hindi
       ? 'सभी कॉल/संदेश इसी नंबर पर जाएंगे। अगर जॉब पोस्ट करने वाला और संपर्क व्यक्ति अलग हैं तो मालिक/मैनेजर का नाम सही भरें।'
       : 'Calls and messages use this number. If the contact person differs from whoever posts jobs, enter the owner/manager name correctly.';
-  String get completeProfileToGetBetterCandidates => language == Language.hindi ? 'अपनी प्रोफ़ाइल पूरी करें ताकि बेहतर उम्मीदवार मिलें' : 'Complete your profile to get better candidates';
+  String get completeProfileToGetBetterCandidates => language == Language.hindi
+      ? 'बेहतर candidate पाने के लिए प्रोफ़ाइल विवरण पूरी करें'
+      : 'Complete your profile details to get better candidates';
   String get salonDetailsProfile => language == Language.hindi
       ? 'सैलून/स्पा/ब्यूटी क्लिनिक विवरण'
       : 'Salon/Spa/Beauty clinic details';
@@ -1394,9 +1552,9 @@ class AppLocalizations {
   String get selectGender => language == Language.hindi ? 'लिंग *' : 'Gender *';
   String get otherGender => language == Language.hindi ? 'अन्य' : 'Other';
   String get preferredJobRole =>
-      language == Language.hindi ? 'अपना job type व skills चुनें *' : 'Choose your job type & skills *';
+      language == Language.hindi ? 'अपना जॉब टाइप और कौशल चुनें *' : 'Choose your job type & skills *';
   String get seekerChooseJobTypeButton =>
-      language == Language.hindi ? 'अपना job type व skills चुनें' : 'Choose your job type & skills';
+      language == Language.hindi ? 'अपना जॉब टाइप और कौशल चुनें' : 'Choose your job type & skills';
   String get seekerCity => language == Language.hindi ? 'अभी जहाँ पर हैं *' : 'Where you are now *';
   String get seekerPreferredWorkCities => language == Language.hindi
       ? 'शहर जिसमें जॉब चाहिए (आप एक से अधिक शहर चुन सकते हैं)'
@@ -1404,7 +1562,8 @@ class AppLocalizations {
   String get seekerPreferredCitiesLabel =>
       language == Language.hindi ? 'जॉब चाहिए शहर' : 'Job wanted in';
   String get saveAndContinue => language == Language.hindi ? 'सेव करें और आगे बढ़ें' : 'Save & Continue';
-  String get jobFeedTitle => language == Language.hindi ? 'नौकरियां' : 'Jobs';
+  String get jobFeedTitle =>
+      language == Language.hindi ? 'पसंदीदा नौकरियाँ खोजें' : 'Find preferred jobs';
   String get noJobsInArea => language == Language.hindi ? 'आपके क्षेत्र में अभी कोई नौकरी उपलब्ध नहीं है' : 'No jobs available in your area right now';
   String get noJobsSubtext => language == Language.hindi ? 'बाद में फिर देखें या अपना शहर बदलें' : 'Check back later or change your city';
   String get apply => language == Language.hindi ? 'आवेदन करें' : 'Apply';
@@ -1415,26 +1574,38 @@ class AppLocalizations {
       ? 'आपकी प्रोफ़ाइल {p}% पूरी है'
       : 'Your profile is {p}% complete';
   String get seekerProfileNudge => language == Language.hindi
-      ? 'बेहतर जॉब पाने के लिए जानकारी जोड़ें'
-      : 'Add details to get better job matches';
+      ? 'बेहतर jobs पाने के लिए छूटी हुई जानकारी जोड़ें'
+      : 'Add missing details to get better jobs';
   String get enhanceProfile => language == Language.hindi ? 'प्रोफ़ाइल सुधारें' : 'Enhance Profile';
   String get experienceField =>
-      language == Language.hindi ? 'अपना experience जोड़ें' : 'Add your experience';
+      language == Language.hindi ? 'अपना अनुभव जोड़ें' : 'Add your experience';
   String get seekerMaritalStatus =>
-      language == Language.hindi ? 'वैवाहिक status' : 'Marital status';
+      language == Language.hindi ? 'वैवाहिक स्थिति' : 'Marital status';
   String get seekerCurrentSalary => language == Language.hindi
-      ? 'अभी कितनी salary ले रहे हैं (महीने में)'
+      ? 'अभी कितनी सैलरी ले रहे हैं (महीने में)'
       : 'Current monthly salary';
   String get expectedSalaryField => language == Language.hindi
-      ? 'नई job में कितनी salary expect कर रहे हैं – डालें'
+      ? 'नई नौकरी में कितनी सैलरी की उम्मीद कर रहे हैं – डालें'
       : 'Expected salary in your next job';
   String get seekerWorkPortfolio => language == Language.hindi
-      ? 'अपने काम की photo या video डालें'
+      ? 'अपने काम की फोटो या वीडियो डालें'
       : 'Add photos or videos of your work';
-  String get browseAllJobs => language == Language.hindi ? 'सभी jobs देखें' : 'Browse all jobs';
+  String get browseAllJobs => language == Language.hindi ? 'सभी जॉब्स देखें' : 'Browse all jobs';
   String get browseAllJobsHint => language == Language.hindi
-      ? 'सभी employer की job posts — job type और location से filter करें'
-      : 'All employer job posts — filter by job type and location';
+      ? 'अपने पसंदीदा जॉब टाइप और लोकेशन से जॉब्स फ़िल्टर करें'
+      : 'Filter jobs by your preferred job type and location';
+  String get seekerJobFiltersTitle => language == Language.hindi
+      ? 'पसंदीदा जॉब टाइप व लोकेशन'
+      : 'Preferred job type & location';
+  String get showJobsNow => language == Language.hindi ? 'अब जॉब्स दिखाएँ' : 'Show jobs now';
+  String get seekerApplyBtn => language == Language.hindi ? 'अप्लाई करें' : 'Apply';
+  String get seekerAppliedLabel => language == Language.hindi ? 'अप्लाई किया' : 'Applied';
+  String get seekerCallBtn => language == Language.hindi ? 'कॉल करें' : 'Call';
+  String get seekerChatBtn => language == Language.hindi ? 'चैट करें' : 'Chat';
+  String get filterLabel => language == Language.hindi ? 'फ़िल्टर' : 'Filter';
+  String get noSalonPhone => language == Language.hindi
+      ? 'सैलून का फ़ोन नंबर उपलब्ध नहीं'
+      : 'Salon phone not available';
   String get noJobsForFilter => language == Language.hindi
       ? 'इस filter पर कोई job नहीं मिली'
       : 'No jobs match this filter';
@@ -1445,7 +1616,13 @@ class AppLocalizations {
   String get seekerHome => language == Language.hindi ? 'होम' : 'Home';
   String get seekerApplications =>
       language == Language.hindi ? 'कहाँ apply किया – देखें' : 'Where you applied – view';
-  String get seekerProfileTab => language == Language.hindi ? 'प्रोफ़ाइल' : 'Profile';
+  String get seekerApplicationsHeader =>
+      language == Language.hindi ? 'कहाँ apply किया' : 'Where you applied';
+  String get seekerChatTab => language == Language.hindi ? 'चैट' : 'Chat';
+  String get seekerProfileTab => language == Language.hindi ? 'मेरा प्रोफ़ाइल' : 'My profile';
+  String get ownerBusinessMediaLabel => language == Language.hindi
+      ? 'अपने business की photo / video डालें'
+      : 'Add your business photos / videos';
   String get salary => language == Language.hindi ? 'वेतन' : 'Salary';
   String get postedBy => language == Language.hindi ? 'पोस्ट किया' : 'Posted by';
 }
@@ -1484,17 +1661,14 @@ class OnboardingPage extends StatelessWidget {
       padding: AppResponsive.formScreenPadding(context),
       child: Column(
         children: [
-          // Illustration Area
           Expanded(
-            flex: 3,
+            flex: 5,
             child: Center(
               child: _buildIllustration(),
             ),
           ),
-
-          // Text Content
-          Expanded(
-            flex: 1,
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -1512,9 +1686,11 @@ class OnboardingPage extends StatelessWidget {
                   data.subtitle,
                   style: TextStyle(
                     fontSize: 15,
-                    color: Colors.grey.shade500,
-                    height: 1.5,
+                    color: Colors.grey.shade600,
+                    height: 1.45,
                   ),
+                  maxLines: 4,
+                  overflow: TextOverflow.visible,
                 ),
               ],
             ),
@@ -2364,6 +2540,7 @@ class _AddPhoneNumberScreenState extends State<AddPhoneNumberScreen> {
                                   controller: _phoneController,
                                   keyboardType: TextInputType.phone,
                                   maxLength: 10,
+                                  textAlign: TextAlign.center,
                                   style: const TextStyle(
                                     fontSize: 16,
                                     fontWeight: FontWeight.w400,
@@ -2376,6 +2553,7 @@ class _AddPhoneNumberScreenState extends State<AddPhoneNumberScreen> {
                                       fontWeight: FontWeight.w400,
                                       color: Color(0xFF9EA1A8),
                                     ),
+                                    alignLabelWithHint: true,
                                     border: InputBorder.none,
                                     counterText: '',
                                     contentPadding: const EdgeInsets.symmetric(vertical: 14),
@@ -4611,7 +4789,12 @@ class _SeekerCreateProfileScreenState extends State<SeekerCreateProfileScreen> {
       if (!mounted) return;
       if (response.success) {
         Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute(builder: (context) => SeekerHomeScreen(selectedLanguage: widget.selectedLanguage)),
+          MaterialPageRoute(
+            builder: (context) => SeekerHomeScreen(
+              selectedLanguage: widget.selectedLanguage,
+              startProductTour: true,
+            ),
+          ),
           (route) => false,
         );
       } else {
@@ -4907,6 +5090,7 @@ class _SeekerBrowseAllJobsScreenState extends State<SeekerBrowseAllJobsScreen> {
           cityOptions: _cities,
           initialJobRole: _filterRole,
           initialCity: _filterCity,
+          seekerJobFilter: true,
         ),
       ),
     );
@@ -4918,29 +5102,53 @@ class _SeekerBrowseAllJobsScreenState extends State<SeekerBrowseAllJobsScreen> {
     await _loadJobs();
   }
 
+  SeekerJobItem _jobWithApplied(SeekerJobItem job, {bool hasApplied = true}) {
+    return SeekerJobItem(
+      id: job.id,
+      jobRole: job.jobRole,
+      customRoleName: job.customRoleName,
+      location: job.location,
+      salaryMin: job.salaryMin,
+      salaryMax: job.salaryMax,
+      workType: job.workType,
+      experience: job.experience,
+      salonName: job.salonName,
+      salonPhone: job.salonPhone,
+      description: job.description,
+      status: job.status,
+      hasApplied: hasApplied,
+      createdAt: job.createdAt,
+      salonPhotoUrls: job.salonPhotoUrls,
+      salonVerificationStatus: job.salonVerificationStatus,
+      skills: job.skills,
+      shiftType: job.shiftType,
+      weeklyOff: job.weeklyOff,
+      facilities: job.facilities,
+      numberOfStaff: job.numberOfStaff,
+      accommodation: job.accommodation,
+    );
+  }
+
+  void _openJobDetail(SeekerJobItem job, int index) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (context) => SeekerJobDetailScreen(
+          hindi: widget.selectedLanguage == Language.hindi,
+          job: job,
+          onJobUpdated: (updated) {
+            if (mounted) setState(() => _jobs[index] = updated);
+          },
+        ),
+      ),
+    );
+  }
+
   Future<void> _applyToJob(SeekerJobItem job, int index) async {
     if (job.hasApplied) return;
     final response = await _apiService.applyToJob(job.id);
     if (!mounted) return;
     if (response.success) {
-      setState(() {
-        _jobs[index] = SeekerJobItem(
-          id: job.id,
-          jobRole: job.jobRole,
-          customRoleName: job.customRoleName,
-          location: job.location,
-          salaryMin: job.salaryMin,
-          salaryMax: job.salaryMax,
-          workType: job.workType,
-          experience: job.experience,
-          salonName: job.salonName,
-          description: job.description,
-          status: job.status,
-          hasApplied: true,
-          createdAt: job.createdAt,
-          salonPhotoUrls: job.salonPhotoUrls,
-        );
-      });
+      setState(() => _jobs[index] = _jobWithApplied(job));
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(_localizations.applicationSuccess), backgroundColor: Colors.green),
       );
@@ -4949,6 +5157,92 @@ class _SeekerBrowseAllJobsScreenState extends State<SeekerBrowseAllJobsScreen> {
         SnackBar(content: Text(response.message ?? _localizations.alreadyApplied), backgroundColor: Colors.orange),
       );
     }
+  }
+
+  Future<void> _callJob(SeekerJobItem job) async {
+    final phone = job.salonPhone?.trim() ?? '';
+    if (phone.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(_localizations.noSalonPhone)),
+      );
+      return;
+    }
+    final uri = Uri.parse('tel:$phone');
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri);
+    }
+  }
+
+  Future<void> _chatJob(SeekerJobItem job, int index) async {
+    String? applicationId;
+    if (job.hasApplied) {
+      final appsRes = await _apiService.getSeekerApplications(limit: 100);
+      if (appsRes.success && appsRes.data != null) {
+        for (final app in appsRes.data!) {
+          final jobMap = app['job'];
+          final jid = app['jobId']?.toString() ?? (jobMap is Map ? jobMap['id']?.toString() : null);
+          if (jid == job.id) {
+            applicationId = app['id']?.toString();
+            break;
+          }
+        }
+      }
+    } else {
+      final response = await _apiService.applyToJob(job.id);
+      if (!mounted) return;
+      if (response.success) {
+        applicationId = response.data?['id']?.toString();
+        setState(() => _jobs[index] = _jobWithApplied(job));
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(response.message ?? _localizations.alreadyApplied), backgroundColor: Colors.orange),
+        );
+        return;
+      }
+    }
+    if (!mounted || applicationId == null || applicationId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(widget.selectedLanguage == Language.hindi ? 'चैट शुरू नहीं हो सकी' : 'Could not start chat')),
+      );
+      return;
+    }
+    final title = job.salonName != null && job.salonName!.isNotEmpty
+        ? '${job.salonName} · ${jobtreeRoleDisplayLabel(jobRole: job.jobRole, customRoleName: job.customRoleName, taxonomy: _taxonomy, hindi: widget.selectedLanguage == Language.hindi)}'
+        : jobtreeRoleDisplayLabel(jobRole: job.jobRole, customRoleName: job.customRoleName, taxonomy: _taxonomy, hindi: widget.selectedLanguage == Language.hindi);
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => ApplicationChatScreen(
+          applicationId: applicationId!,
+          languageCode: widget.selectedLanguage == Language.hindi ? 'hi' : 'en',
+          title: title,
+          isSalonOwner: false,
+        ),
+      ),
+    );
+  }
+
+  Widget _jobActionBtn({
+    required String label,
+    required IconData icon,
+    required VoidCallback? onPressed,
+  }) {
+    return Expanded(
+      child: SizedBox(
+        height: 40,
+        child: OutlinedButton.icon(
+          onPressed: onPressed,
+          icon: Icon(icon, size: 16),
+          label: Text(label, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: const Color(0xFF3D3D7B),
+            disabledForegroundColor: Colors.grey.shade600,
+            side: BorderSide(color: onPressed == null ? Colors.grey.shade300 : const Color(0xFF3D3D7B)),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          ),
+        ),
+      ),
+    );
   }
 
   String _formatSalary(double val) {
@@ -4975,73 +5269,78 @@ class _SeekerBrowseAllJobsScreenState extends State<SeekerBrowseAllJobsScreen> {
   Widget _buildJobCard(SeekerJobItem job, int index) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Colors.white,
+      child: Material(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
           borderRadius: BorderRadius.circular(14),
-          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 8, offset: const Offset(0, 2))],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+          onTap: () => _openJobDetail(job, index),
+          child: Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppResponsive.ownerHomeCardBorder, width: 1.5),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: Text(job.displayRole, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Color(0xFF121A2C))),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        jobtreeRoleDisplayLabel(
+                          jobRole: job.jobRole,
+                          customRoleName: job.customRoleName,
+                          taxonomy: _taxonomy,
+                          hindi: widget.selectedLanguage == Language.hindi,
+                        ),
+                        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Color(0xFF121A2C)),
+                      ),
+                    ),
+                    Text(job.postedAgo, style: TextStyle(fontSize: 12, color: Colors.grey.shade500)),
+                  ],
                 ),
-                Text(job.postedAgo, style: TextStyle(fontSize: 12, color: Colors.grey.shade500)),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Row(
-              children: [
-                Icon(Icons.location_on_outlined, size: 16, color: Colors.grey.shade500),
-                const SizedBox(width: 4),
-                Text(job.location, style: TextStyle(fontSize: 13, color: Colors.grey.shade600)),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                _infoChip(Icons.currency_rupee, '${_formatSalary(job.salaryMin)} - ${_formatSalary(job.salaryMax)}'),
-                const SizedBox(width: 8),
-                _infoChip(Icons.work_outline, job.experience == 'fresher_ok' ? _localizations.fresherSeeker : _localizations.experiencedSeeker),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                _infoChip(Icons.access_time, job.workType == 'full_time' ? _localizations.fullTime : _localizations.partTime),
-                if (job.salonName != null) ...[
-                  const SizedBox(width: 8),
-                  _infoChip(Icons.storefront_outlined, job.salonName!),
-                ],
-              ],
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              height: 44,
-              child: ElevatedButton(
-                onPressed: job.hasApplied ? null : () => _applyToJob(job, index),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: job.hasApplied ? Colors.grey.shade200 : const Color(0xFF3D3D7B),
-                  disabledBackgroundColor: Colors.grey.shade200,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  elevation: 0,
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Icon(Icons.location_on_outlined, size: 16, color: Colors.grey.shade500),
+                    const SizedBox(width: 4),
+                    Expanded(child: Text(job.location, style: TextStyle(fontSize: 13, color: Colors.grey.shade600))),
+                  ],
                 ),
-                child: Text(
-                  job.hasApplied ? _localizations.applied : _localizations.apply,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: job.hasApplied ? Colors.grey.shade600 : Colors.white,
-                  ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    _infoChip(Icons.currency_rupee, '${_formatSalary(job.salaryMin)} - ${_formatSalary(job.salaryMax)}'),
+                    const SizedBox(width: 8),
+                    _infoChip(Icons.work_outline, job.experience == 'fresher_ok' ? _localizations.fresherSeeker : _localizations.experiencedSeeker),
+                  ],
                 ),
-              ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    _jobActionBtn(
+                      label: job.hasApplied ? _localizations.seekerAppliedLabel : _localizations.seekerApplyBtn,
+                      icon: Icons.send_outlined,
+                      onPressed: job.hasApplied ? null : () => _applyToJob(job, index),
+                    ),
+                    const SizedBox(width: 8),
+                    _jobActionBtn(
+                      label: _localizations.seekerCallBtn,
+                      icon: Icons.phone_outlined,
+                      onPressed: () => _callJob(job),
+                    ),
+                    const SizedBox(width: 8),
+                    _jobActionBtn(
+                      label: _localizations.seekerChatBtn,
+                      icon: Icons.chat_bubble_outline,
+                      onPressed: () => _chatJob(job, index),
+                    ),
+                  ],
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -5052,17 +5351,20 @@ class _SeekerBrowseAllJobsScreenState extends State<SeekerBrowseAllJobsScreen> {
     final hasFilter = (_filterRole != null && _filterRole!.isNotEmpty) || (_filterCity != null && _filterCity!.isNotEmpty);
 
     return Scaffold(
-      backgroundColor: Colors.grey.shade50,
+      backgroundColor: JobtreeColors.surface,
       appBar: AppBar(
         backgroundColor: Colors.white,
         elevation: 0,
         foregroundColor: const Color(0xFF121A2C),
         title: Text(_localizations.browseAllJobs, style: const TextStyle(fontWeight: FontWeight.w600)),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.tune),
-            tooltip: _localizations.filterApplicants,
+          TextButton.icon(
             onPressed: _openFilters,
+            icon: const Icon(Icons.tune, size: 20, color: Color(0xFF3D3D7B)),
+            label: Text(
+              _localizations.filterLabel,
+              style: const TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF3D3D7B)),
+            ),
           ),
         ],
       ),
@@ -5092,7 +5394,7 @@ class _SeekerBrowseAllJobsScreenState extends State<SeekerBrowseAllJobsScreen> {
                         OutlinedButton.icon(
                           onPressed: _openFilters,
                           icon: const Icon(Icons.tune),
-                          label: Text(_localizations.filterApplicants),
+                          label: Text(_localizations.filterLabel),
                         ),
                       ],
                     )
@@ -5134,7 +5436,13 @@ class _SeekerBrowseAllJobsScreenState extends State<SeekerBrowseAllJobsScreen> {
 // ============== SEEKER: HOME SCREEN (JOB FEED + PROFILE) ==============
 class SeekerHomeScreen extends StatefulWidget {
   final Language selectedLanguage;
-  const SeekerHomeScreen({super.key, required this.selectedLanguage});
+  final bool startProductTour;
+
+  const SeekerHomeScreen({
+    super.key,
+    required this.selectedLanguage,
+    this.startProductTour = false,
+  });
   @override
   State<SeekerHomeScreen> createState() => _SeekerHomeScreenState();
 }
@@ -5147,10 +5455,16 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
 
   List<SeekerJobItem> _jobs = [];
   SeekerProfile? _seekerProfile;
+  JobTaxonomyCatalog? _jobTaxonomy;
   bool _isLoading = true;
-  int _selectedTab = 0; // 0: Home/Jobs, 1: Applications, 2: Profile
+  int _selectedTab = 0; // 0: Home, 1: Applications, 2: Chat, 3: Profile
   int _unreadNotificationCount = 0;
+  DateTime? _lastBackPressedAt;
   StreamSubscription<PushDeepLink>? _deepLinkSub;
+
+  final GlobalKey _tourBrowseKey = GlobalKey();
+  final GlobalKey _tourApplicationsNavKey = GlobalKey();
+  final GlobalKey _tourProfileNavKey = GlobalKey();
 
   @override
   void initState() {
@@ -5160,7 +5474,23 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
     _loadData();
     PushNotificationService().registerTokenIfLoggedIn();
     _deepLinkSub = PushNotificationService.onDeepLink.listen(_handleDeepLink);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _handlePendingDeepLink());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _handlePendingDeepLink();
+      _maybeStartProductTour();
+    });
+  }
+
+  Future<void> _maybeStartProductTour() async {
+    if (!widget.startProductTour || !mounted) return;
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    if (!mounted) return;
+    await JobtreeProductTour.showSeekerHomeTour(
+      context: context,
+      hindi: _currentLanguage == Language.hindi,
+      browseAllJobsKey: _tourBrowseKey,
+      applicationsNavKey: _tourApplicationsNavKey,
+      profileNavKey: _tourProfileNavKey,
+    );
   }
 
   @override
@@ -5202,6 +5532,9 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
         setState(() => _seekerProfile = profileRes.data);
       }
 
+      final taxonomy = await JobTaxonomyCatalog.instance();
+      if (mounted) setState(() => _jobTaxonomy = taxonomy);
+
       // Load jobs
       final jobsRes = await _apiService.getSeekerJobs(
         city: _seekerProfile?.city,
@@ -5239,8 +5572,9 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
             id: job.id, jobRole: job.jobRole, customRoleName: job.customRoleName,
             location: job.location, salaryMin: job.salaryMin, salaryMax: job.salaryMax,
             workType: job.workType, experience: job.experience, salonName: job.salonName,
+            salonPhone: job.salonPhone,
             description: job.description, status: job.status, hasApplied: true, createdAt: job.createdAt,
-            salonPhotoUrls: job.salonPhotoUrls,
+            salonPhotoUrls: job.salonPhotoUrls, salonVerificationStatus: job.salonVerificationStatus,
           );
         });
         ScaffoldMessenger.of(context).showSnackBar(
@@ -5265,31 +5599,77 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
     }
   }
 
+  void _handleSeekerBackPress(bool didPop, Object? result) {
+    if (didPop) return;
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+      return;
+    }
+    if (_selectedTab != 0) {
+      setState(() {
+        _selectedTab = 0;
+        _lastBackPressedAt = null;
+      });
+      return;
+    }
+    final now = DateTime.now();
+    if (_lastBackPressedAt == null ||
+        now.difference(_lastBackPressedAt!) > const Duration(seconds: 2)) {
+      _lastBackPressedAt = now;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(_localizations.tapAgainToExit),
+          duration: const Duration(seconds: 2),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } else {
+      SystemNavigator.pop();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.grey.shade50,
-      body: SafeArea(
-        child: _isLoading
-            ? const Center(child: CircularProgressIndicator())
-            : ResponsiveContent(
-                child: _selectedTab == 2
-                    ? _buildProfileTab()
-                    : _selectedTab == 1
-                        ? _buildApplicationsTab()
-                        : _buildJobFeedTab(),
-              ),
-      ),
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _selectedTab,
-        selectedItemColor: const Color(0xFF3D3D7B),
-        unselectedItemColor: Colors.grey.shade400,
-        onTap: (i) => setState(() => _selectedTab = i),
-        items: [
-          BottomNavigationBarItem(icon: const Icon(Icons.home_outlined), activeIcon: const Icon(Icons.home), label: _localizations.seekerHome),
-          BottomNavigationBarItem(icon: const Icon(Icons.description_outlined), activeIcon: const Icon(Icons.description), label: _localizations.seekerApplications),
-          BottomNavigationBarItem(icon: const Icon(Icons.person_outline), activeIcon: const Icon(Icons.person), label: _localizations.seekerProfileTab),
-        ],
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: _handleSeekerBackPress,
+      child: Scaffold(
+        backgroundColor: JobtreeColors.surface,
+        body: SafeArea(
+          child: _isLoading
+              ? const Center(child: CircularProgressIndicator())
+              : ResponsiveContent(
+                  child: _selectedTab == 3
+                      ? _buildProfileTab()
+                      : _selectedTab == 2
+                          ? Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                JobtreePageHeader(title: _localizations.seekerChatTab),
+                                Expanded(
+                                  child: _ApplicationChatHub(
+                                    selectedLanguage: _currentLanguage,
+                                    isSalonOwner: false,
+                                  ),
+                                ),
+                              ],
+                            )
+                      : _selectedTab == 1
+                          ? _buildApplicationsTab()
+                          : _buildJobFeedTab(),
+                ),
+        ),
+        bottomNavigationBar: AppBottomNavBar(
+          currentIndex: _selectedTab,
+          onTap: (i) => setState(() => _selectedTab = i),
+          itemKeys: [null, _tourApplicationsNavKey, null, _tourProfileNavKey],
+          items: [
+            AppBottomNavItem(icon: Icons.home_outlined, activeIcon: Icons.home, label: _localizations.seekerHome),
+            AppBottomNavItem(icon: Icons.description_outlined, activeIcon: Icons.description, label: _localizations.seekerApplications),
+            AppBottomNavItem(icon: Icons.chat_bubble_outline, activeIcon: Icons.chat_bubble, label: _localizations.seekerChatTab),
+            AppBottomNavItem(icon: Icons.person_outline, activeIcon: Icons.person, label: _localizations.seekerProfileTab),
+          ],
+        ),
       ),
     );
   }
@@ -5302,45 +5682,28 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
         slivers: [
           // Header
           SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(0, 20, 0, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _localizations.jobFeedTitle,
-                          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: Color(0xFF121A2C)),
+            child: JobtreePageHeader(
+              title: _localizations.jobFeedTitle,
+              trailing: Badge(
+                isLabelVisible: _unreadNotificationCount > 0,
+                label: Text(
+                  _unreadNotificationCount > 99 ? '99+' : '$_unreadNotificationCount',
+                  style: const TextStyle(fontSize: 10, color: Colors.white),
+                ),
+                child: IconButton(
+                  icon: const Icon(Icons.notifications_none_outlined),
+                  color: JobtreeColors.textPrimary,
+                  onPressed: () async {
+                    await Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (context) => NotificationListScreen(
+                          selectedLanguage: _currentLanguage,
                         ),
-                        if (_seekerProfile?.city != null)
-                          Text(_seekerProfile!.city!, style: TextStyle(fontSize: 14, color: Colors.grey.shade600)),
-                      ],
-                    ),
-                  ),
-                  // Notification bell → notification center (badge when unread)
-                  Badge(
-                    isLabelVisible: _unreadNotificationCount > 0,
-                    label: Text(
-                      _unreadNotificationCount > 99 ? '99+' : '$_unreadNotificationCount',
-                      style: const TextStyle(fontSize: 10, color: Colors.white),
-                    ),
-                    child: IconButton(
-                      icon: const Icon(Icons.notifications_none, color: Color(0xFF121A2C)),
-                      onPressed: () async {
-                        await Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (context) => NotificationListScreen(
-                              selectedLanguage: _currentLanguage,
-                            ),
-                          ),
-                        );
-                        _refreshUnreadCount();
-                      },
-                    ),
-                  ),
-                ],
+                      ),
+                    );
+                    _refreshUnreadCount();
+                  },
+                ),
               ),
             ),
           ),
@@ -5348,32 +5711,29 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(0, 4, 0, 8),
-              child: OutlinedButton.icon(
-                onPressed: () async {
-                  await Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (context) => SeekerBrowseAllJobsScreen(selectedLanguage: _currentLanguage),
-                    ),
-                  );
-                  _loadData();
-                },
-                icon: const Icon(Icons.work_outline, size: 20),
-                label: Text(
-                  _localizations.browseAllJobs,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: const Color(0xFF3D3D7B),
-                  side: const BorderSide(color: Color(0xFF3D3D7B)),
-                  padding: const EdgeInsets.symmetric(vertical: 12),
+              child: KeyedSubtree(
+                key: _tourBrowseKey,
+                child: OutlinedButton.icon(
+                  onPressed: () async {
+                    await Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (context) => SeekerBrowseAllJobsScreen(selectedLanguage: _currentLanguage),
+                      ),
+                    );
+                    _loadData();
+                  },
+                  icon: const Icon(Icons.work_outline, size: 20),
+                  label: Text(
+                    _localizations.browseAllJobs,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
                 ),
               ),
             ),
           ),
-
-          // Profile completion card
-          if (_seekerProfile != null && _seekerProfile!.profileCompletionPercent < 100)
-            SliverToBoxAdapter(child: _buildCompletionCard()),
 
           // Job list or empty state
           if (_jobs.isEmpty)
@@ -5405,12 +5765,13 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
 
   Widget _buildCompletionCard() {
     final percent = _seekerProfile?.profileCompletionPercent ?? 0;
+    final isComplete = percent >= 100;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 0, vertical: 8),
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: const Color(0xFFFFF8E1),
+          color: isComplete ? const Color(0xFFE8F5E9) : const Color(0xFFFFF8E1),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: AppResponsive.ownerHomeCardBorder),
         ),
@@ -5420,7 +5781,7 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
               size: 48,
               percent: percent,
               strokeWidth: 4,
-              valueColor: const Color(0xFFF9A825),
+              valueColor: isComplete ? const Color(0xFF4CAF50) : const Color(0xFFF9A825),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -5432,7 +5793,14 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
                     style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Color(0xFF121A2C)),
                   ),
                   const SizedBox(height: 2),
-                  Text(_localizations.seekerProfileNudge, style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+                  Text(
+                    isComplete
+                        ? (_currentLanguage == Language.hindi
+                            ? 'आपकी प्रोफ़ाइल पूरी है'
+                            : 'Your profile is complete')
+                        : _localizations.seekerProfileNudge,
+                    style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                  ),
                 ],
               ),
             ),
@@ -5445,8 +5813,16 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
               },
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                decoration: BoxDecoration(color: const Color(0xFFF9A825), borderRadius: BorderRadius.circular(8)),
-                child: Text(_localizations.enhanceProfile, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.white)),
+                decoration: BoxDecoration(
+                  color: isComplete ? const Color(0xFF4CAF50) : const Color(0xFFF9A825),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  isComplete
+                      ? (_currentLanguage == Language.hindi ? 'संपादित करें' : 'Edit')
+                      : _localizations.enhanceProfile,
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.white),
+                ),
               ),
             ),
           ],
@@ -5458,13 +5834,9 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
   Widget _buildJobCard(SeekerJobItem job, int index) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 0, vertical: 6),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 8, offset: const Offset(0, 2))],
-        ),
+      child: JobtreeCard(
+        animateIn: true,
+        animateDelayMs: index * 40,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -5472,7 +5844,12 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
             Row(
               children: [
                 Expanded(
-                  child: Text(job.displayRole, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Color(0xFF121A2C))),
+                  child: Text(jobtreeRoleDisplayLabel(
+                    jobRole: job.jobRole,
+                    customRoleName: job.customRoleName,
+                    taxonomy: _jobTaxonomy,
+                    hindi: _currentLanguage == Language.hindi,
+                  ), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Color(0xFF121A2C))),
                 ),
                 Text(job.postedAgo, style: TextStyle(fontSize: 12, color: Colors.grey.shade500)),
               ],
@@ -5635,8 +6012,13 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
             ),
           );
         }
-        return ListView.builder(
-          padding: AppResponsive.cardPaddingInsets(context),
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            JobtreePageHeader(title: _localizations.seekerApplicationsHeader),
+            Expanded(
+              child: ListView.builder(
+          padding: const EdgeInsets.fromLTRB(0, 0, 0, 16),
           itemCount: apps.length,
           itemBuilder: (context, index) {
             final app = apps[index];
@@ -5647,12 +6029,18 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
             final interviewMode = app['interviewMode']?.toString();
             final interviewNotes = app['interviewNotes']?.toString();
 
-            return Container(
-              margin: const EdgeInsets.only(bottom: 12),
-              padding: const EdgeInsets.all(16),
+            return Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: () => _openAppliedJobDetail(app, job),
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppResponsive.ownerHomeCardBorder, width: 1.5),
                 boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 8)],
               ),
               child: Column(
@@ -5665,13 +6053,24 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              (job['customRoleName'] as String?)?.isNotEmpty == true
-                                  ? job['customRoleName']
-                                  : (job['jobRole'] ?? '').toString().replaceAll('_', ' '),
+                              jobtreeRoleDisplayLabel(
+                                jobRole: job['jobRole']?.toString(),
+                                customRoleName: job['customRoleName']?.toString(),
+                                taxonomy: _jobTaxonomy,
+                                hindi: widget.selectedLanguage == Language.hindi,
+                              ),
                               style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Color(0xFF121A2C)),
                             ),
                             const SizedBox(height: 4),
-                            Text(job['location'] ?? '', style: TextStyle(fontSize: 13, color: Colors.grey.shade600)),
+                            Row(
+                              children: [
+                                Icon(Icons.location_on_outlined, size: 14, color: Colors.grey.shade500),
+                                const SizedBox(width: 4),
+                                Expanded(
+                                  child: Text(job['location'] ?? '', style: TextStyle(fontSize: 13, color: Colors.grey.shade600)),
+                                ),
+                              ],
+                            ),
                             if (job['salonName'] != null)
                               Text(job['salonName'], style: TextStyle(fontSize: 12, color: Colors.grey.shade500)),
                           ],
@@ -5752,43 +6151,114 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
                   ],
                   if (status != 'rejected' && app['id'] != null) ...[
                     const SizedBox(height: 12),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        onPressed: () {
-                          final roleLine = (job['customRoleName'] as String?)?.isNotEmpty == true
-                              ? job['customRoleName'].toString()
-                              : (job['jobRole'] ?? '').toString().replaceAll('_', ' ');
-                          final salon = job['salonName']?.toString() ?? '';
-                          final title = salon.isNotEmpty ? '$salon · $roleLine' : roleLine;
-                          Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (context) => ApplicationChatScreen(
-                                applicationId: app['id'].toString(),
-                                languageCode: widget.selectedLanguage == Language.hindi ? 'hi' : 'en',
-                                title: title,
-                                isSalonOwner: false,
-                              ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () async {
+                              final phone = (job['salonPhone'] ?? job['salon_phone'])?.toString().trim() ?? '';
+                              if (phone.isEmpty) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text(_localizations.noSalonPhone)),
+                                );
+                                return;
+                              }
+                              final uri = Uri.parse('tel:$phone');
+                              if (await canLaunchUrl(uri)) await launchUrl(uri);
+                            },
+                            icon: const Icon(Icons.phone_outlined, size: 18),
+                            label: Text(_localizations.seekerCallBtn),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: const Color(0xFF3D3D7B),
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              side: const BorderSide(color: Color(0xFF3D3D7B)),
                             ),
-                          );
-                        },
-                        icon: const Icon(Icons.chat_bubble_outline, size: 18),
-                        label: Text(widget.selectedLanguage == Language.hindi ? 'संदेश' : 'Message'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: const Color(0xFF3D3D7B),
-                          padding: const EdgeInsets.symmetric(vertical: 10),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                          side: const BorderSide(color: Color(0xFF3D3D7B)),
+                          ),
                         ),
-                      ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () {
+                              final roleLine = (job['customRoleName'] as String?)?.isNotEmpty == true
+                                  ? job['customRoleName'].toString()
+                                  : (job['jobRole'] ?? '').toString().replaceAll('_', ' ');
+                              final salon = job['salonName']?.toString() ?? '';
+                              final title = salon.isNotEmpty ? '$salon · $roleLine' : roleLine;
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (context) => ApplicationChatScreen(
+                                    applicationId: app['id'].toString(),
+                                    languageCode: widget.selectedLanguage == Language.hindi ? 'hi' : 'en',
+                                    title: title,
+                                    isSalonOwner: false,
+                                  ),
+                                ),
+                              );
+                            },
+                            icon: const Icon(Icons.chat_bubble_outline, size: 18),
+                            label: Text(_localizations.seekerChatBtn),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: const Color(0xFF3D3D7B),
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              side: const BorderSide(color: Color(0xFF3D3D7B)),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ],
               ),
-            );
+            ),
+          ),
+        );
           },
+        ),
+            ),
+          ],
         );
       },
+    );
+  }
+
+  void _openAppliedJobDetail(Map<String, dynamic> app, Map<String, dynamic> job) {
+    final jobId = job['id']?.toString() ?? app['jobId']?.toString() ?? '';
+    if (jobId.isEmpty) return;
+    final item = SeekerJobItem(
+      id: jobId,
+      jobRole: job['jobRole']?.toString() ?? '',
+      customRoleName: job['customRoleName']?.toString(),
+      location: job['location']?.toString() ?? '',
+      salaryMin: (job['salaryMin'] as num?)?.toDouble() ?? 0,
+      salaryMax: (job['salaryMax'] as num?)?.toDouble() ?? 0,
+      workType: job['workType']?.toString() ?? 'full_time',
+      experience: job['experience']?.toString() ?? 'fresher_ok',
+      salonName: job['salonName']?.toString(),
+      salonPhone: job['salonPhone']?.toString(),
+      description: job['description']?.toString(),
+      status: job['status']?.toString() ?? 'active',
+      hasApplied: true,
+      createdAt: DateTime.tryParse(job['createdAt']?.toString() ?? '') ?? DateTime.now(),
+      salonPhotoUrls: (job['salonPhotoUrls'] as List?)?.map((e) => e.toString()).toList() ?? const [],
+      salonVerificationStatus: job['salonVerificationStatus']?.toString() ?? 'unverified',
+      skills: (job['skills'] as List?)?.map((e) => e.toString()).toList() ?? const [],
+      shiftType: job['shiftType']?.toString(),
+      weeklyOff: (job['weeklyOff'] as List?)?.map((e) => e.toString()).toList() ?? const [],
+      facilities: (job['facilities'] as List?)?.map((e) => e.toString()).toList() ?? const [],
+      numberOfStaff: (job['numberOfStaff'] as num?)?.toInt(),
+      accommodation: job['accommodation']?.toString(),
+    );
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (context) => SeekerJobDetailScreen(
+          hindi: _currentLanguage == Language.hindi,
+          job: item,
+          hideApplyButton: true,
+          hideCallChat: true,
+        ),
+      ),
     );
   }
 
@@ -5867,11 +6337,12 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
   // ============ PROFILE TAB ============
   Widget _buildProfileTab() {
     final p = _seekerProfile;
+    final hi = _currentLanguage == Language.hindi;
     return SingleChildScrollView(
+      physics: const ClampingScrollPhysics(),
       padding: const EdgeInsets.symmetric(horizontal: 0, vertical: 16),
       child: Column(
         children: [
-          // Avatar
           CircleAvatar(
             radius: 40,
             backgroundColor: const Color(0xFF3D3D7B).withOpacity(0.1),
@@ -5890,6 +6361,10 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
           const SizedBox(height: 12),
           Text(p?.fullName ?? '-', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: Color(0xFF121A2C))),
           Text(p?.phoneNumber ?? '', style: TextStyle(fontSize: 14, color: Colors.grey.shade600)),
+          if (p != null) ...[
+            const SizedBox(height: 16),
+            _buildCompletionCard(),
+          ],
           const SizedBox(height: 24),
 
           // Info cards
@@ -5918,16 +6393,13 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
           ),
           _profileRow(Icons.person_outline, _localizations.selectGender, p?.gender ?? '-'),
           _profileRow(Icons.timeline, _localizations.experienceField, _formatSeekerExperienceSummary(p)),
-          if ((p?.skills ?? []).isNotEmpty)
-            FutureBuilder<JobTaxonomyCatalog>(
-              future: JobTaxonomyCatalog.instance(),
-              builder: (context, snap) {
-                final hi = _currentLanguage == Language.hindi;
-                final cat = snap.data;
-                final skills = p!.skills;
-                final text = skills.map((s) => cat?.compoundLabel(s, hi) ?? s).join(', ');
-                return _profileRow(Icons.auto_awesome_outlined, _localizations.selectRelevantSkills, text);
-              },
+          if ((p?.skills ?? []).isNotEmpty || _jobTaxonomy != null)
+            _profileRow(
+              Icons.auto_awesome_outlined,
+              _localizations.selectRelevantSkills,
+              (p?.skills ?? []).isEmpty
+                  ? '—'
+                  : (p!.skills.map((s) => _jobTaxonomy?.compoundLabel(s, hi) ?? s).join(', ')),
             ),
           if (p?.email != null && p!.email!.trim().isNotEmpty)
             _profileRow(Icons.email_outlined, _currentLanguage == Language.hindi ? 'ईमेल' : 'Email', p.email!.trim()),
@@ -5940,47 +6412,173 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
               '₹${p!.currentSalary!.toStringAsFixed(0)}',
             ),
           _profileRow(Icons.currency_rupee, _localizations.expectedSalaryField, _formatSeekerSalaryRange(p)),
-          if (p?.hasProfessionalCourse != null)
-            _profileRow(
-              Icons.school_outlined,
-              _currentLanguage == Language.hindi ? 'प्रोफेशनल कोर्स' : 'Professional course',
-              p!.hasProfessionalCourse == true ? (_currentLanguage == Language.hindi ? 'हाँ' : 'Yes') : (_currentLanguage == Language.hindi ? 'नहीं' : 'No'),
+          if (p?.hasProfessionalCourse != null ||
+              (p?.professionalCourseCertificateUrl != null && p!.professionalCourseCertificateUrl!.trim().isNotEmpty))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppResponsive.ownerHomeCardBorder, width: 1.5),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.school_outlined, size: 20, color: Color(0xFF3D3D7B)),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            hi ? 'प्रोफेशनल कोर्स' : 'Professional course',
+                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF121A2C)),
+                          ),
+                        ),
+                        Text(
+                          p!.hasProfessionalCourse == true ? (hi ? 'हाँ' : 'Yes') : (hi ? 'नहीं' : 'No'),
+                          style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
+                        ),
+                      ],
+                    ),
+                    if (p.professionalCourseCertificateUrl != null && p.professionalCourseCertificateUrl!.trim().isNotEmpty) ...[
+                      const Divider(height: 20),
+                      Row(
+                        children: [
+                          const Icon(Icons.verified_outlined, size: 20, color: Color(0xFF3D3D7B)),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              hi ? 'प्रमाणपत्र' : 'Certificate',
+                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF121A2C)),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () => showJobtreeImagePreview(
+                              context,
+                              p.professionalCourseCertificateUrl!.trim(),
+                              hindi: hi,
+                              onDelete: () async {
+                                final res = await _apiService.updateSeekerProfile({
+                                  'professionalCourseCertificateUrl': '',
+                                });
+                                if (!mounted) return;
+                                if (res.success) {
+                                  await _loadData();
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(content: Text(hi ? 'प्रमाणपत्र हटाया गया' : 'Certificate removed')),
+                                  );
+                                }
+                              },
+                            ),
+                            child: Text(hi ? 'देखें' : 'View'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             ),
-          if (p?.professionalCourseCertificateUrl != null && p!.professionalCourseCertificateUrl!.trim().isNotEmpty)
-            _profileRow(Icons.verified_outlined, _currentLanguage == Language.hindi ? 'प्रमाणपत्र' : 'Certificate', _currentLanguage == Language.hindi ? 'अपलोड किया गया' : 'On file'),
-          if ((p?.workPortfolioUrls ?? []).isNotEmpty)
-            _profileRow(
-              Icons.collections_outlined,
-              _localizations.seekerWorkPortfolio,
-              _currentLanguage == Language.hindi
-                  ? '${(p?.workPortfolioUrls ?? []).length} फ़ाइलें'
-                  : '${(p?.workPortfolioUrls ?? []).length} items',
+          if ((p?.workPortfolioUrls ?? []).isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                  boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 6)],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.collections_outlined, size: 20, color: Color(0xFF3D3D7B)),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            _localizations.seekerWorkPortfolio,
+                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF121A2C)),
+                          ),
+                        ),
+                        Text(
+                          '${p!.workPortfolioUrls.length}',
+                          style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      height: 92,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: p.workPortfolioUrls.length,
+                        separatorBuilder: (_, __) => const SizedBox(width: 10),
+                        itemBuilder: (context, i) {
+                          final item = p.workPortfolioUrls[i];
+                          final isVideo = item.kind == 'video' || jobtreeIsVideoUrl(item.url);
+                          return GestureDetector(
+                            onTap: () async {
+                              if (isVideo) {
+                                await jobtreeOpenMediaUrl(context, item.url, hindi: hi);
+                              } else {
+                                showJobtreeImagePreview(
+                                  context,
+                                  item.url,
+                                  hindi: hi,
+                                  onDelete: () async {
+                                    final remaining = p.workPortfolioUrls
+                                        .where((e) => e.url != item.url)
+                                        .map((e) => e.toJson())
+                                        .toList();
+                                    final res = await _apiService.updateSeekerProfile({
+                                      'workPortfolioUrls': remaining,
+                                    });
+                                    if (!mounted) return;
+                                    if (res.success) await _loadData();
+                                  },
+                                );
+                              }
+                            },
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                jobtreeMediaThumbnail(
+                                  urlOrPath: item.url,
+                                  width: 92,
+                                  height: 92,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                if (isVideo)
+                                  Container(
+                                    width: 92,
+                                    height: 92,
+                                    decoration: BoxDecoration(
+                                      color: Colors.black38,
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: const Icon(Icons.play_circle_outline, color: Colors.white, size: 36),
+                                  ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
+          ],
 
           const SizedBox(height: 24),
 
-          // Edit profile button
-          SizedBox(
-            width: double.infinity, height: 48,
-            child: OutlinedButton(
-              onPressed: () async {
-                if (p != null) {
-                  await Navigator.of(context).push(MaterialPageRoute(
-                    builder: (context) => SeekerEnhanceProfileScreen(selectedLanguage: _currentLanguage, seekerProfile: p),
-                  ));
-                  _loadData();
-                }
-              },
-              style: OutlinedButton.styleFrom(
-                side: const BorderSide(color: Color(0xFF3D3D7B)),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-              child: Text(_localizations.enhanceProfile, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Color(0xFF3D3D7B))),
-            ),
-          ),
-          const SizedBox(height: 12),
-
-          // Test push (temporary – for FCM verification)
+          // Logout
           SizedBox(
             width: double.infinity, height: 48,
             child: OutlinedButton(
@@ -6017,28 +6615,7 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
   }
 
   Widget _profileRow(IconData icon, String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 6)]),
-        child: Row(
-          children: [
-            Icon(icon, size: 20, color: const Color(0xFF3D3D7B)),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(label, style: TextStyle(fontSize: 12, color: Colors.grey.shade500)),
-                  Text(value, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Color(0xFF121A2C))),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+    return JobtreeProfileTile(icon: icon, label: label, value: value);
   }
 }
 
@@ -6139,6 +6716,7 @@ class _SeekerEnhanceProfileScreenState extends State<SeekerEnhanceProfileScreen>
     _workPortfolio.clear();
     for (final item in p.workPortfolioUrls) {
       _workPortfolio.add({
+        'url': item.url,
         'displayUrl': item.url,
         'kind': item.kind,
       });
@@ -6388,73 +6966,92 @@ class _SeekerEnhanceProfileScreenState extends State<SeekerEnhanceProfileScreen>
     setState(() => _uploadingPortfolio = true);
     try {
       final picker = ImagePicker();
-      final XFile? picked = video
-          ? await picker.pickVideo(source: ImageSource.gallery)
-          : await picker.pickImage(source: ImageSource.gallery, maxWidth: 1400, imageQuality: 85);
-      if (picked == null || !mounted) return;
-      final file = File(picked.path);
-      final lower = picked.path.toLowerCase();
-      String contentType;
-      String mediaType;
-      String kind;
-      if (video) {
-        contentType = 'video/mp4';
-        mediaType = 'video';
-        kind = 'video';
-        if (lower.endsWith('.mov')) contentType = 'video/quicktime';
-      } else {
-        kind = 'image';
-        mediaType = 'photo';
-        contentType = 'image/jpeg';
-        if (lower.endsWith('.png')) contentType = 'image/png';
-        if (lower.endsWith('.webp')) contentType = 'image/webp';
-      }
       if (!video) {
+        final remaining = 8 - _workPortfolio.length;
+        final picks = await picker.pickMultiImage(maxWidth: 1400, imageQuality: 85);
+        if (picks == null || picks.isEmpty || !mounted) return;
+        for (final picked in picks.take(remaining)) {
+          if (!mounted) return;
+          await _uploadOnePortfolioItem(picked, video: false);
+        }
+        return;
+      }
+      final picked = await FilePicker.platform.pickFiles(
+        type: FileType.video,
+        allowMultiple: false,
+      );
+      if (picked == null || picked.files.isEmpty || !mounted) return;
+      final path = picked.files.single.path;
+      if (path == null) return;
+      await _uploadOnePortfolioItem(XFile(path), video: true);
+    } finally {
+      if (mounted) setState(() => _uploadingPortfolio = false);
+    }
+  }
+
+  Future<void> _uploadOnePortfolioItem(XFile picked, {required bool video}) async {
+    final file = File(picked.path);
+    final lower = picked.path.toLowerCase();
+    String contentType;
+    String mediaType;
+    String kind;
+    if (video) {
+      contentType = 'video/mp4';
+      mediaType = 'video';
+      kind = 'video';
+      if (lower.endsWith('.mov')) contentType = 'video/quicktime';
+    } else {
+      kind = 'image';
+      mediaType = 'photo';
+      contentType = 'image/jpeg';
+      if (lower.endsWith('.png')) contentType = 'image/png';
+      if (lower.endsWith('.webp')) contentType = 'image/webp';
+      if (mounted) {
         setState(() => _workPortfolio.add({'localPath': picked.path, 'kind': kind}));
       }
-      final uploaded = await _uploadSeekerFileToPresigned(
-        mediaType: mediaType,
-        file: file,
-        contentType: contentType,
-        filename: picked.name,
-      );
-      if (!mounted) return;
-      if (uploaded != null) {
-        setState(() {
-          if (!video) {
-            final idx = _workPortfolio.indexWhere(
-              (e) => e['localPath'] == picked.path && (e['url'] == null || e['url']!.isEmpty),
-            );
-            final entry = {
-              'url': uploaded['url']!,
-              'displayUrl': uploaded['displayUrl']!,
-              'localPath': picked.path,
-              'kind': kind,
-            };
-            if (idx >= 0) {
-              _workPortfolio[idx] = entry;
-            } else {
-              _workPortfolio.add(entry);
-            }
-          } else {
-            _workPortfolio.add({
-              'url': uploaded['url']!,
-              'displayUrl': uploaded['displayUrl']!,
-              'kind': kind,
-            });
-          }
-        });
-      } else {
+    }
+    final uploaded = await _uploadSeekerFileToPresigned(
+      mediaType: mediaType,
+      file: file,
+      contentType: contentType,
+      filename: picked.name,
+    );
+    if (!mounted) return;
+    if (uploaded != null) {
+      setState(() {
         if (!video) {
-          setState(() => _workPortfolio.removeWhere((e) => e['localPath'] == picked.path && e['url'] == null));
+          final idx = _workPortfolio.indexWhere(
+            (e) => e['localPath'] == picked.path && (e['url'] == null || e['url']!.isEmpty),
+          );
+          final entry = {
+            'url': uploaded['url']!,
+            'displayUrl': uploaded['displayUrl']!,
+            'localPath': picked.path,
+            'kind': kind,
+          };
+          if (idx >= 0) {
+            _workPortfolio[idx] = entry;
+          } else {
+            _workPortfolio.add(entry);
+          }
+        } else {
+          _workPortfolio.add({
+            'url': uploaded['url']!,
+            'displayUrl': uploaded['displayUrl']!,
+            'kind': kind,
+          });
         }
+      });
+    } else {
+      if (!video) {
+        setState(() => _workPortfolio.removeWhere((e) => e['localPath'] == picked.path && e['url'] == null));
+      }
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(widget.selectedLanguage == Language.hindi ? 'अपलोड असफल' : 'Upload failed'),
           backgroundColor: Colors.redAccent,
         ));
       }
-    } finally {
-      if (mounted) setState(() => _uploadingPortfolio = false);
     }
   }
 
@@ -6471,10 +7068,6 @@ class _SeekerEnhanceProfileScreenState extends State<SeekerEnhanceProfileScreen>
       if (_salaryController.text.trim().isNotEmpty) {
         final v = double.tryParse(_salaryController.text.trim());
         if (v != null) data['expectedSalary'] = v;
-      }
-      if (_expectedSalaryMaxController.text.trim().isNotEmpty) {
-        final v = double.tryParse(_expectedSalaryMaxController.text.trim());
-        if (v != null) data['expectedSalaryMax'] = v;
       }
       if (_currentSalaryController.text.trim().isNotEmpty) {
         final v = double.tryParse(_currentSalaryController.text.trim());
@@ -6494,12 +7087,14 @@ class _SeekerEnhanceProfileScreenState extends State<SeekerEnhanceProfileScreen>
       if (_certificateUrl != null && _certificateUrl!.trim().isNotEmpty) {
         data['professionalCourseCertificateUrl'] = _certificateUrl!.trim();
       }
-      final portfolioToSave = _workPortfolio.where((e) => e['url'] != null && e['url']!.isNotEmpty).toList();
-      if (portfolioToSave.isNotEmpty) {
-        data['workPortfolioUrls'] = portfolioToSave
-            .map((e) => {'url': e['url']!, 'kind': e['kind'] ?? 'image'})
-            .toList();
-      }
+      final portfolioToSave = _workPortfolio
+          .map((e) => {
+                'url': (e['url'] ?? e['displayUrl'])?.toString() ?? '',
+                'kind': e['kind'] ?? 'image',
+              })
+          .where((e) => e['url']!.isNotEmpty)
+          .toList();
+      data['workPortfolioUrls'] = portfolioToSave;
 
       final patch = await _apiService.patchSeekerProfile(data);
       if (!patch.success) {
@@ -6955,22 +7550,6 @@ class _SeekerEnhanceProfileScreenState extends State<SeekerEnhanceProfileScreen>
                   contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                 ),
               ),
-              const SizedBox(height: 12),
-              Text(
-                widget.selectedLanguage == Language.hindi ? 'अपेक्षित सैलरी (अधिकतम, वैकल्पिक)' : 'Expected salary max (optional)',
-                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: _expectedSalaryMaxController,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(
-                  prefixText: '₹ ',
-                  hintText: '22000',
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                ),
-              ),
               const SizedBox(height: 20),
 
               Text(
@@ -6993,6 +7572,7 @@ class _SeekerEnhanceProfileScreenState extends State<SeekerEnhanceProfileScreen>
                   ),
                 ],
               ),
+              if (_hasProfessionalCourse == true) ...[
               const SizedBox(height: 8),
               OutlinedButton.icon(
                 onPressed: _uploadingCertificate ? null : _pickCertificate,
@@ -7000,18 +7580,27 @@ class _SeekerEnhanceProfileScreenState extends State<SeekerEnhanceProfileScreen>
                     ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(Icons.upload_file_outlined, size: 20),
                 label: Text(
-                  widget.selectedLanguage == Language.hindi ? 'प्रमाणपत्र फोटो अपलोड' : 'Upload certificate photo',
+                  widget.selectedLanguage == Language.hindi ? 'सर्टिफिकेट अपलोड करें' : 'Upload certificate',
                   style: const TextStyle(fontSize: 13),
                 ),
               ),
               if (_certificateUrl != null && _certificateUrl!.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                    widget.selectedLanguage == Language.hindi ? 'अपलोड हो गया' : 'Uploaded',
-                    style: TextStyle(fontSize: 12, color: Colors.green.shade700),
+                  child: OutlinedButton.icon(
+                    onPressed: () => showJobtreeImagePreview(
+                      context,
+                      _certificateUrl!,
+                      onDelete: () => setState(() => _certificateUrl = null),
+                    ),
+                    icon: const Icon(Icons.verified_outlined, size: 18),
+                    label: Text(
+                      widget.selectedLanguage == Language.hindi ? 'सर्टिफिकेट देखें' : 'View certificate',
+                      style: const TextStyle(fontSize: 13),
+                    ),
                   ),
                 ),
+              ],
               const SizedBox(height: 20),
 
               Text(
@@ -7029,24 +7618,35 @@ class _SeekerEnhanceProfileScreenState extends State<SeekerEnhanceProfileScreen>
                       final item = e.value;
                       final isVideo = item['kind'] == 'video';
                       final previewSrc = item['localPath'] ?? item['displayUrl'] ?? item['url'];
+                      final previewUrl = item['displayUrl'] ?? item['url'] ?? previewSrc;
                       return Padding(
                         padding: const EdgeInsets.only(right: 8),
                         child: Stack(
                           children: [
-                            SizedBox(
-                              width: 88,
-                              height: 88,
-                              child: isVideo
-                                  ? Container(
-                                      decoration: BoxDecoration(
-                                        color: Colors.grey.shade200,
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                      child: const Center(
-                                        child: Icon(Icons.videocam, size: 36, color: Color(0xFF3D3D7B)),
-                                      ),
-                                    )
-                                  : jobtreeMediaThumbnail(urlOrPath: previewSrc),
+                            Material(
+                              color: Colors.transparent,
+                              borderRadius: BorderRadius.circular(10),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(10),
+                                onTap: !isVideo && previewUrl != null && previewUrl.isNotEmpty
+                                    ? () => showJobtreeImagePreview(context, previewUrl)
+                                    : null,
+                                child: SizedBox(
+                                  width: 88,
+                                  height: 88,
+                                  child: isVideo
+                                      ? Container(
+                                          decoration: BoxDecoration(
+                                            color: Colors.grey.shade200,
+                                            borderRadius: BorderRadius.circular(10),
+                                          ),
+                                          child: const Center(
+                                            child: Icon(Icons.videocam, size: 36, color: Color(0xFF3D3D7B)),
+                                          ),
+                                        )
+                                      : jobtreeMediaThumbnail(urlOrPath: previewSrc),
+                                ),
+                              ),
                             ),
                             Positioned(
                               top: 2,
@@ -9303,6 +9903,7 @@ class _JobPostedSuccessScreenState extends State<JobPostedSuccessScreen>
                                 MaterialPageRoute(
                                   builder: (context) => JobOwnerHomeScreen(
                                     selectedLanguage: widget.selectedLanguage,
+                                    startProductTour: true,
                                   ),
                                 ),
                                 (route) => false,
@@ -11270,10 +11871,12 @@ class _JobEditScreenState extends State<JobEditScreen> {
 // ============== JOB OWNER HOME SCREEN ==============
 class JobOwnerHomeScreen extends StatefulWidget {
   final Language selectedLanguage;
-  
+  final bool startProductTour;
+
   const JobOwnerHomeScreen({
     super.key,
     required this.selectedLanguage,
+    this.startProductTour = false,
   });
 
   @override
@@ -11306,7 +11909,8 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
   List<Job> _jobs = [];
   bool _isLoading = true;
   bool _profileBannerDismissed = false;
-  int _selectedFilterTab = 0; // 0: All, 1: Shortlisted, 2: Interviewed
+  int _selectedFilterTab = 0; // legacy — home no longer uses pipeline tabs
+  String _candidatePipelineFilter = 'all';
   int _selectedBottomNavIndex = 0; // 0: Home, 1: Candidates, 2: Chat, 3: Profile
   DateTime? _lastBackPressedAt;
   JobTaxonomyCatalog? _jobTaxonomy;
@@ -11317,11 +11921,16 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
   String? _seekerFilterJobRole;
   String? _seekerFilterCity;
   List<String> _seekerFilterCities = [];
+  String _candidateSearchQuery = '';
   
   // Language state (can be changed from Profile tab)
   late Language _currentLanguage;
   StreamSubscription<PushDeepLink>? _deepLinkSub;
-  
+
+  final GlobalKey _tourPostJobFabKey = GlobalKey();
+  final GlobalKey _tourCandidatesNavKey = GlobalKey();
+  final GlobalKey _tourOwnerProfileNavKey = GlobalKey();
+
   @override
   void initState() {
     super.initState();
@@ -11333,7 +11942,23 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
     _loadData();
     PushNotificationService().registerTokenIfLoggedIn();
     _deepLinkSub = PushNotificationService.onDeepLink.listen(_handleDeepLink);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _handlePendingDeepLink());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _handlePendingDeepLink();
+      _maybeStartProductTour();
+    });
+  }
+
+  Future<void> _maybeStartProductTour() async {
+    if (!widget.startProductTour || !mounted) return;
+    await Future<void>.delayed(const Duration(milliseconds: 700));
+    if (!mounted) return;
+    await JobtreeProductTour.showOwnerHomeTour(
+      context: context,
+      hindi: _currentLanguage == Language.hindi,
+      postJobFabKey: _tourPostJobFabKey,
+      candidatesNavKey: _tourCandidatesNavKey,
+      profileNavKey: _tourOwnerProfileNavKey,
+    );
   }
 
   @override
@@ -11489,6 +12114,13 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
   /// Android back: non-home tabs → Home; on Home → double-tap to exit.
   void _handleOwnerBackPress(bool didPop, Object? result) {
     if (didPop) return;
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+      return;
+    }
+    if (_selectedBottomNavIndex == 1) {
+      return;
+    }
     if (_selectedBottomNavIndex != 0) {
       setState(() {
         _selectedBottomNavIndex = 0;
@@ -11528,7 +12160,7 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
     // Show Profile tab if selected
     if (_selectedBottomNavIndex == 3) {
       return Scaffold(
-        backgroundColor: Colors.grey.shade50,
+        backgroundColor: JobtreeColors.surface,
         body: SafeArea(
           child: ProfileScreen(
             selectedLanguage: _currentLanguage,
@@ -11544,29 +12176,22 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
 
     if (_selectedBottomNavIndex == 1) {
       return Scaffold(
-        backgroundColor: Colors.grey.shade50,
+        backgroundColor: JobtreeColors.surface,
         appBar: AppBar(
-          backgroundColor: Colors.white,
           elevation: 0,
           title: Text(
             _localizations.allApplicantsTitle,
-            style: const TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w600,
-              color: Color(0xFF121A2C),
-            ),
           ),
           centerTitle: true,
-          iconTheme: const IconThemeData(color: Color(0xFF121A2C)),
           actions: [
             TextButton.icon(
               onPressed: _openSeekerFilters,
-              icon: const Icon(Icons.tune, size: 20, color: Color(0xFF3D3D7B)),
+              icon: Icon(Icons.tune, size: 20, color: JobtreeColors.primary),
               label: Text(
                 _localizations.filterApplicants,
-                style: const TextStyle(
+                style: TextStyle(
                   fontWeight: FontWeight.w600,
-                  color: Color(0xFF3D3D7B),
+                  color: JobtreeColors.primary,
                 ),
               ),
             ),
@@ -11574,9 +12199,34 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
         ),
         body: SafeArea(
           child: ResponsiveContent(
-            child: RefreshIndicator(
-              onRefresh: _loadAllSeekers,
-              child: _buildOwnerSeekersTab(),
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(0, 8, 0, 4),
+                  child: TextField(
+                    decoration: InputDecoration(
+                      hintText: _localizations.searchCandidates,
+                      prefixIcon: const Icon(Icons.search, size: 20),
+                      filled: true,
+                      fillColor: Colors.white,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide(color: Colors.grey.shade300),
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    ),
+                    onChanged: (v) => setState(() => _candidateSearchQuery = v),
+                  ),
+                ),
+                _buildCandidatePipelineChips(),
+                const SizedBox(height: 4),
+                Expanded(
+                  child: RefreshIndicator(
+                    onRefresh: _loadAllSeekers,
+                    child: _buildOwnerSeekersTab(),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -11586,24 +12236,15 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
 
     if (_selectedBottomNavIndex == 2) {
       return Scaffold(
-        backgroundColor: Colors.grey.shade50,
+        backgroundColor: JobtreeColors.surface,
         appBar: AppBar(
-          backgroundColor: Colors.white,
           elevation: 0,
-          title: Text(
-            _localizations.chat,
-            style: const TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w600,
-              color: Color(0xFF121A2C),
-            ),
-          ),
+          title: Text(_localizations.chat),
           centerTitle: true,
-          iconTheme: const IconThemeData(color: Color(0xFF121A2C)),
         ),
         body: SafeArea(
           child: ResponsiveContent(
-            child: _OwnerChatHub(selectedLanguage: _currentLanguage),
+            child: _ApplicationChatHub(selectedLanguage: _currentLanguage, isSalonOwner: true),
           ),
         ),
         bottomNavigationBar: _buildBottomNav(),
@@ -11611,7 +12252,7 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
     }
 
     return Scaffold(
-        backgroundColor: Colors.grey.shade50,
+        backgroundColor: JobtreeColors.surface,
         body: SafeArea(
           child: ResponsiveContent(
             child: Column(
@@ -11619,16 +12260,7 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
               // 1. TOP APP BAR
               _buildTopAppBar(),
               
-              // 2. PROFILE COMPLETION BANNER (Conditional - based on SALON profile, not job)
-              if (_shouldShowProfileBanner()) _buildProfileBanner(),
-              
-              // 3. SEARCH BAR (Only show if candidates exist)
-              if (hasCandidates) _buildSearchBar(),
-              
-              // 4. FILTER TABS (Only show if candidates exist)
-              if (hasCandidates) _buildFilterTabs(),
-              
-              // 5. MAIN CONTENT AREA (Job cards OR empty state)
+              // 2. MAIN CONTENT AREA (Job cards OR empty state)
               Expanded(
                 child: _isLoading
                     ? const Center(child: CircularProgressIndicator())
@@ -11712,14 +12344,15 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
 
   Widget _buildTopAppBar() {
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 12),
+      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: JobtreeColors.card,
+        border: Border(bottom: BorderSide(color: JobtreeColors.border.withValues(alpha: 0.8))),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 4,
-            offset: const Offset(0, 2),
+            color: JobtreeColors.primary.withValues(alpha: 0.04),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -11741,10 +12374,9 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
                         _salonProfile?.salonName ??
                             _salonProfile?.ownerName ??
                             'Salon',
-                        style: const TextStyle(
-                          fontSize: 16,
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF121A2C),
+                          color: JobtreeColors.textPrimary,
                         ),
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -11756,9 +12388,8 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
                 if (_salonProfile?.city != null)
                   Text(
                     _salonProfile!.city!,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Colors.grey.shade600,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: JobtreeColors.textSecondary,
                     ),
                   ),
               ],
@@ -11768,7 +12399,7 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
           // Notification bell
           IconButton(
             icon: const Icon(Icons.notifications_outlined),
-            color: Colors.grey.shade700,
+            color: JobtreeColors.textSecondary,
             onPressed: () {
               // Passive for now
             },
@@ -11970,29 +12601,38 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
   }
   
   Widget _buildSearchBar() {
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 0, vertical: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade300),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.search, color: Colors.grey.shade400, size: 20),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              _localizations.searchCandidates,
-              style: TextStyle(
-                fontSize: 14,
-                color: Colors.grey.shade400,
+    return GestureDetector(
+      onTap: () {
+        setState(() {
+          _seekerFilterJobRole = null;
+          _seekerFilterCity = null;
+          _selectedBottomNavIndex = 1;
+        });
+        _loadAllSeekers();
+      },
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 0, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Colors.grey.shade300),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.search, color: Colors.grey.shade400, size: 20),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                _localizations.searchCandidates,
+                style: TextStyle(
+                  fontSize: 14,
+                  color: Colors.grey.shade400,
+                ),
               ),
             ),
-          ),
-          Icon(Icons.mic, color: Colors.grey.shade400, size: 20),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -12014,15 +12654,14 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
   
   Widget _buildFilterTab(int index, String label) {
     final isSelected = _selectedFilterTab == index;
-    final hasCandidates = _jobs.any((job) => job.applicationsCount > 0);
     
     return Expanded(
       child: GestureDetector(
-        onTap: hasCandidates ? () {
+        onTap: () {
           setState(() {
             _selectedFilterTab = index;
           });
-        } : null,
+        },
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 10),
           decoration: BoxDecoration(
@@ -12040,7 +12679,7 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
               fontWeight: FontWeight.w600,
               color: isSelected 
                   ? Colors.white 
-                  : (hasCandidates ? Colors.grey.shade700 : Colors.grey.shade400),
+                  : Colors.grey.shade700,
             ),
           ),
         ),
@@ -12048,6 +12687,22 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
     );
   }
   
+  List<Job> get _homeFilteredJobs => _jobs;
+
+  Future<void> _openJobEdit(Job job) async {
+    final result = await Navigator.of(context).push<Map<String, dynamic>>(
+      MaterialPageRoute(
+        builder: (context) => JobEditScreen(
+          selectedLanguage: _currentLanguage,
+          jobId: job.id,
+        ),
+      ),
+    );
+    if (result != null && result['success'] == true) {
+      _refreshData();
+    }
+  }
+
   Widget _buildMainContent() {
     // STRICT: Show empty state ONLY if jobs.length === 0
     if (_jobs.isEmpty) {
@@ -12058,16 +12713,57 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
         ],
       );
     }
-    
-    final compact = _jobs.length > 1;
+
+    final visibleJobs = _homeFilteredJobs;
+    final compact = visibleJobs.length > 1;
     return SingleChildScrollView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(0, 8, 0, 100),
+      physics: const ClampingScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(0, 8, 0, 24),
       child: Column(
-        children: _jobs.map((job) => Padding(
-          padding: const EdgeInsets.only(bottom: 16),
-          child: _buildJobCard(job, compact: compact),
-        )).toList(),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_jobs.isNotEmpty) ...[
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.circle, size: 10, color: Color(0xFF4CAF50)),
+                const SizedBox(width: 8),
+                Text(
+                  _localizations.ownerLiveJobsHeader,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF121A2C),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              _localizations.addMissingDetails,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12, color: Colors.grey.shade600, height: 1.35),
+            ),
+            const SizedBox(height: 12),
+          ],
+          if (visibleJobs.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 32),
+              child: Text(
+                _currentLanguage == Language.hindi
+                    ? 'इस फ़िल्टर पर कोई जॉब पोस्ट नहीं'
+                    : 'No job posts match this filter',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 14, color: Colors.grey.shade600),
+              ),
+            )
+          else
+            ...visibleJobs.map((job) => Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: _buildJobCard(job, compact: compact),
+                )),
+        ],
       ),
     );
   }
@@ -12227,7 +12923,12 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
 
         return SizedBox(
           width: double.infinity,
-          child: Container(
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: () => _openJobEdit(job),
+              borderRadius: BorderRadius.circular(16),
+              child: Container(
       padding: EdgeInsets.all(cardPad),
       decoration: BoxDecoration(
         color: Colors.white,
@@ -12355,6 +13056,20 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
             job: job,
             buttonFontSize: btnFont,
           ),
+          if (job.completionPercent < 100)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                _currentLanguage == Language.hindi
+                    ? 'जॉब विवरण ${job.completionPercent}% पूरी'
+                    : 'Job details ${job.completionPercent}% complete',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.grey.shade700,
+                ),
+              ),
+            ),
           if (!compact && job.completionPercent < 70)
             Padding(
               padding: const EdgeInsets.only(top: 12),
@@ -12370,6 +13085,8 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
         ],
       ),
     ),
+            ),
+          ),
         );
       },
     );
@@ -12384,19 +13101,7 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
     final improveBtn = SizedBox(
       width: double.infinity,
       child: ElevatedButton(
-        onPressed: () async {
-          final result = await Navigator.of(context).push<Map<String, dynamic>>(
-            MaterialPageRoute(
-              builder: (context) => JobEditScreen(
-                selectedLanguage: _currentLanguage,
-                jobId: job.id,
-              ),
-            ),
-          );
-          if (result != null && result['success'] == true) {
-            _refreshData();
-          }
-        },
+        onPressed: () => _openJobEdit(job),
         style: ElevatedButton.styleFrom(
           backgroundColor: const Color(0xFF3D3D7B),
           padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
@@ -12490,18 +13195,60 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
   }
   
   Widget _buildFAB() {
-    return FloatingActionButton(
-      onPressed: () {
-        // Always open the quick 3-step job posting flow (use current language from settings)
-        openQuickJobFlow(context, _currentLanguage);
-      },
-      backgroundColor: const Color(0xFF3D3D7B),
-      child: const Icon(Icons.add, color: Colors.white),
+    return KeyedSubtree(
+      key: _tourPostJobFabKey,
+      child: FloatingActionButton(
+        onPressed: () {
+          openQuickJobFlow(context, _currentLanguage);
+        },
+        child: const Icon(Icons.add),
+      ),
     );
   }
 
   Future<void> _loadAllSeekers() async {
     setState(() => _loadingSeekers = true);
+    if (_candidatePipelineFilter != 'all') {
+      final status = _candidatePipelineFilter == 'applied' ? 'applied' : _candidatePipelineFilter;
+      final res = await _apiService.getOwnerAllApplications(
+        jobRole: _seekerFilterJobRole,
+        location: _seekerFilterCity,
+        status: status,
+        limit: 100,
+      );
+      if (!mounted) return;
+      if (res.success && res.data != null) {
+        final apps = (res.data!['applications'] as List<dynamic>? ?? []);
+        final seen = <String>{};
+        final seekers = <Map<String, dynamic>>[];
+        for (final raw in apps) {
+          final app = Map<String, dynamic>.from(raw as Map);
+          var seeker = jobtreeNormalizeSeeker(Map<String, dynamic>.from(app['seeker'] as Map? ?? {}));
+          final id = seeker['id']?.toString() ?? seeker['seekerId']?.toString() ?? '';
+          if (id.isEmpty || seen.contains(id)) continue;
+          seen.add(id);
+          final job = app['job'] is Map ? Map<String, dynamic>.from(app['job'] as Map) : <String, dynamic>{};
+          seeker['pipelineStatus'] = app['status']?.toString();
+          seeker['applicationId'] = app['applicationId']?.toString();
+          seeker['applicationStatus'] = app['status']?.toString();
+          seeker['appliedJobRole'] = job['jobRole']?.toString() ?? app['jobRole']?.toString();
+          seeker['appliedJobCustomRoleName'] = job['customRoleName']?.toString();
+          seeker['appliedJobLocation'] = job['location']?.toString() ?? app['jobLocation']?.toString();
+          seekers.add(seeker);
+        }
+        setState(() {
+          _allSeekers = seekers;
+          _loadingSeekers = false;
+        });
+      } else {
+        setState(() {
+          _allSeekers = [];
+          _loadingSeekers = false;
+        });
+      }
+      return;
+    }
+
     final res = await _apiService.getOwnerAllSeekers(
       jobRole: _seekerFilterJobRole,
       location: _seekerFilterCity,
@@ -12510,7 +13257,7 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
     if (!mounted) return;
     if (res.success && res.data != null) {
       final seekers = (res.data!['seekers'] as List<dynamic>? ?? [])
-          .map((s) => Map<String, dynamic>.from(s as Map))
+          .map((s) => jobtreeNormalizeSeeker(Map<String, dynamic>.from(s as Map)))
           .toList();
       final cities = (res.data!['cities'] as List<dynamic>? ?? [])
           .map((c) => c.toString())
@@ -12530,13 +13277,14 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
   }
 
   Future<void> _openSeekerFilters() async {
+    final allCities = await IndiaCityService.instance.loadCities();
     final result = await Navigator.of(context).push<Map<String, String?>>(
       MaterialPageRoute(
         builder: (context) => OwnerApplicantsFilterScreen(
           selectedLanguage: _currentLanguage,
           jobs: _jobs,
           taxonomy: _jobTaxonomy,
-          cityOptions: _seekerFilterCities,
+          cityOptions: allCities.isNotEmpty ? allCities : _seekerFilterCities,
           initialJobRole: _seekerFilterJobRole,
           initialCity: _seekerFilterCity,
         ),
@@ -12550,14 +13298,63 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
     await _loadAllSeekers();
   }
 
+  Widget _buildCandidatePipelineChips() {
+    final chips = <({String id, String label})>[
+      (id: 'all', label: _localizations.allFilter),
+      (id: 'applied', label: _localizations.statusApplied),
+      (id: 'shortlisted', label: _localizations.statusShortlisted),
+      (id: 'interview', label: _localizations.statusInterview),
+      (id: 'hired', label: _localizations.statusHired),
+      (id: 'rejected', label: _localizations.statusRejected),
+    ];
+    return SizedBox(
+      height: 40,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: chips.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (context, i) {
+          final c = chips[i];
+          final selected = _candidatePipelineFilter == c.id;
+          return FilterChip(
+            label: Text(c.label, style: const TextStyle(fontSize: 12)),
+            selected: selected,
+            onSelected: (_) {
+              setState(() => _candidatePipelineFilter = c.id);
+              _loadAllSeekers();
+            },
+            selectedColor: const Color(0xFF3D3D7B),
+            checkmarkColor: Colors.white,
+            labelStyle: TextStyle(
+              color: selected ? Colors.white : const Color(0xFF121A2C),
+              fontWeight: FontWeight.w600,
+            ),
+            side: BorderSide(color: selected ? const Color(0xFF3D3D7B) : Colors.grey.shade300),
+          );
+        },
+      ),
+    );
+  }
+
   String _seekerRoleLabel(Map<String, dynamic> seeker) {
     final role = seeker['preferredRole']?.toString() ?? '';
     if (role.isEmpty) return '—';
     final hi = _currentLanguage == Language.hindi;
+    final skills = (seeker['skills'] as List?)
+            ?.map((e) => e.toString())
+            .toList(growable: false) ??
+        const <String>[];
     if (_jobTaxonomy != null) {
-      return _jobTaxonomy!.categoryLabel(role, hi);
+      return _jobTaxonomy!.displayRoleLabel(
+        customRoleName: null,
+        jobRole: role,
+        skills: skills,
+        hindi: hi,
+        legacyRoleLabels: _legacyJobRoleLabels,
+      );
     }
-    return JobTaxonomyCatalog.toTitleCase(role.replaceAll('_', ' '));
+    return JobTaxonomyCatalog.legacyCategoryLabel(role, hi) ??
+        JobTaxonomyCatalog.toTitleCase(role.replaceAll('_', ' '));
   }
 
   String _seekerExperienceLabel(Map<String, dynamic> seeker) {
@@ -12576,9 +13373,6 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
     final name = seeker['fullName']?.toString() ?? '—';
     final seekerCity = seeker['city']?.toString() ?? '';
     final roleLabel = _seekerRoleLabel(seeker);
-    final completion = seeker['profileCompletionPercent'] is num
-        ? (seeker['profileCompletionPercent'] as num).toInt()
-        : 0;
     final photo = seeker['profilePhotoUrl']?.toString() ?? '';
 
     return Material(
@@ -12587,15 +13381,17 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
         onTap: () {
-          Navigator.of(context).push(
-            MaterialPageRoute(
+          Navigator.of(context).push<bool>(
+            MaterialPageRoute<bool>(
               builder: (context) => OwnerSeekerProfileScreen(
                 selectedLanguage: _currentLanguage,
                 seeker: seeker,
                 taxonomy: _jobTaxonomy,
               ),
             ),
-          );
+          ).then((changed) {
+            if (mounted && changed == true) _loadAllSeekers();
+          });
         },
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -12651,19 +13447,22 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
                   ],
                 ),
               ),
-              Text(
-                '$completion%',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.grey.shade600,
-                ),
-              ),
             ],
           ),
         ),
       ),
     );
+  }
+
+  List<Map<String, dynamic>> get _visibleSeekers {
+    final q = _candidateSearchQuery.trim().toLowerCase();
+    if (q.isEmpty) return _allSeekers;
+    return _allSeekers.where((s) {
+      final name = s['fullName']?.toString().toLowerCase() ?? '';
+      final city = s['city']?.toString().toLowerCase() ?? '';
+      final role = s['preferredRole']?.toString().toLowerCase() ?? '';
+      return name.contains(q) || city.contains(q) || role.contains(q);
+    }).toList();
   }
 
   /// Owner candidates tab: browse all job seekers + filter by job type / city.
@@ -12672,7 +13471,9 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
       return const Center(child: CircularProgressIndicator());
     }
 
-    if (_allSeekers.isEmpty) {
+    final seekers = _visibleSeekers;
+
+    if (seekers.isEmpty) {
       final hasFilter =
           (_seekerFilterJobRole != null && _seekerFilterJobRole!.isNotEmpty) ||
           (_seekerFilterCity != null && _seekerFilterCity!.isNotEmpty);
@@ -12715,102 +13516,150 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
       );
     }
 
-    return ListView.separated(
+    return GridView.builder(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(0, 8, 0, 100),
-      itemCount: _allSeekers.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 10),
-      itemBuilder: (context, i) => _buildOwnerSeekerTile(_allSeekers[i]),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        crossAxisSpacing: 10,
+        mainAxisSpacing: 10,
+        childAspectRatio: 0.85,
+      ),
+      itemCount: seekers.length,
+      itemBuilder: (context, i) => _buildOwnerSeekerGridCard(seekers[i]),
     );
   }
 
-  Widget _buildBottomNav() {
-    final items = <({IconData icon, String label})>[
-      (icon: Icons.home_outlined, label: _localizations.home),
-      (icon: Icons.people_outline, label: _localizations.ownerApplicantsTab),
-      (icon: Icons.chat_bubble_outline, label: _localizations.chat),
-      (icon: Icons.person_outline, label: _localizations.ownerSalonTab),
-    ];
+  Widget _buildOwnerSeekerGridCard(Map<String, dynamic> seeker) {
+    final name = seeker['fullName']?.toString() ?? '—';
+    final seekerCity = seeker['city']?.toString() ?? '';
+    final roleLabel = _seekerRoleLabel(seeker);
+    final photo = seeker['profilePhotoUrl']?.toString() ?? '';
 
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 10,
-            offset: const Offset(0, -5),
-          ),
-        ],
+    return Material(
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: AppResponsive.ownerHomeCardBorder, width: 1.5),
       ),
-      child: SafeArea(
-        top: false,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () {
+          Navigator.of(context).push<bool>(
+            MaterialPageRoute<bool>(
+              builder: (context) => OwnerSeekerProfileScreen(
+                selectedLanguage: _currentLanguage,
+                seeker: seeker,
+                taxonomy: _jobTaxonomy,
+                applicationId: seeker['applicationId']?.toString(),
+                applicationStatus: seeker['applicationStatus']?.toString() ?? seeker['pipelineStatus']?.toString(),
+                appliedJobRole: seeker['appliedJobRole']?.toString(),
+                appliedJobLocation: seeker['appliedJobLocation']?.toString(),
+                appliedJobCustomRoleName: seeker['appliedJobCustomRoleName']?.toString(),
+              ),
+            ),
+          ).then((changed) {
+            if (mounted && changed == true) _loadAllSeekers();
+          });
+        },
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-          child: Row(
-            children: List.generate(items.length, (index) {
-              final item = items[index];
-              final selected = _selectedBottomNavIndex == index;
-              final color = selected ? const Color(0xFF3D3D7B) : Colors.grey.shade400;
-              return Expanded(
-                child: InkWell(
-                  onTap: () {
-                    setState(() => _selectedBottomNavIndex = index);
-                    if (index == 0) {
-                      _loadData();
-                    } else if (index == 1) {
-                      _loadAllSeekers();
-                    }
-                  },
-                  borderRadius: BorderRadius.circular(10),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          item.icon,
-                          size: 22,
-                          color: color,
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          item.label,
-                          textAlign: TextAlign.center,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          softWrap: true,
-                          style: TextStyle(
-                            fontSize: AppResponsive.bottomNavLabelFontSize(context),
-                            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                            color: color,
-                            height: 1.15,
-                          ),
-                        ),
-                      ],
+          padding: const EdgeInsets.all(10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              CircleAvatar(
+                radius: 18,
+                backgroundColor: const Color(0xFFEEEEF8),
+                backgroundImage: photo.isNotEmpty ? NetworkImage(photo) : null,
+                child: photo.isEmpty
+                    ? Text(
+                        name.isNotEmpty ? name[0].toUpperCase() : '?',
+                        style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF3D3D7B)),
+                      )
+                    : null,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                name,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Color(0xFF121A2C)),
+              ),
+              if (seekerCity.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    Icon(Icons.location_on_outlined, size: 12, color: Colors.grey.shade500),
+                    const SizedBox(width: 2),
+                    Expanded(
+                      child: Text(
+                        seekerCity,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                      ),
                     ),
-                  ),
+                  ],
                 ),
-              );
-            }),
+              ],
+              const Spacer(),
+              Text(
+                roleLabel,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: Color(0xFF3D3D7B)),
+              ),
+            ],
           ),
         ),
       ),
     );
   }
+
+  Widget _buildBottomNav() {
+    return AppBottomNavBar(
+      currentIndex: _selectedBottomNavIndex,
+      onTap: (index) {
+        setState(() {
+          _selectedBottomNavIndex = index;
+          if (index == 1) {
+            _seekerFilterJobRole = null;
+            _seekerFilterCity = null;
+            _candidateSearchQuery = '';
+          }
+        });
+        if (index == 0) {
+          _loadData();
+        } else if (index == 1) {
+          _loadAllSeekers();
+        }
+      },
+      itemKeys: [null, _tourCandidatesNavKey, null, _tourOwnerProfileNavKey],
+      items: [
+        AppBottomNavItem(icon: Icons.home_outlined, activeIcon: Icons.home, label: _localizations.home),
+        AppBottomNavItem(icon: Icons.people_outline, activeIcon: Icons.people, label: _localizations.ownerApplicantsTab),
+        AppBottomNavItem(icon: Icons.chat_bubble_outline, activeIcon: Icons.chat_bubble, label: _localizations.chat),
+        AppBottomNavItem(icon: Icons.person_outline, activeIcon: Icons.person, label: _localizations.ownerSalonTab),
+      ],
+    );
+  }
 }
 
-/// Salon owner Chat tab: application threads + WebSocket chat + support link.
-class _OwnerChatHub extends StatefulWidget {
+/// Application chat hub for owner (candidate threads) or seeker (salon threads).
+class _ApplicationChatHub extends StatefulWidget {
   final Language selectedLanguage;
+  final bool isSalonOwner;
 
-  const _OwnerChatHub({required this.selectedLanguage});
+  const _ApplicationChatHub({
+    required this.selectedLanguage,
+    required this.isSalonOwner,
+  });
 
   @override
-  State<_OwnerChatHub> createState() => _OwnerChatHubState();
+  State<_ApplicationChatHub> createState() => _ApplicationChatHubState();
 }
 
-class _OwnerChatHubState extends State<_OwnerChatHub> {
+class _ApplicationChatHubState extends State<_ApplicationChatHub> {
   final ApiService _api = ApiService();
   bool _loading = true;
   String? _error;
@@ -12877,14 +13726,18 @@ class _OwnerChatHubState extends State<_OwnerChatHub> {
     final appId = t['applicationId']?.toString();
     if (appId == null || appId.isEmpty) return;
     final seeker = t['seekerName']?.toString() ?? '';
-    final title = '${_roleTitle(t)} · $seeker'.trim();
+    final salon = t['salonName']?.toString() ?? '';
+    final role = _roleTitle(t);
+    final title = widget.isSalonOwner
+        ? (seeker.isNotEmpty ? '$role · $seeker' : role)
+        : (salon.isNotEmpty ? '$salon · $role' : role);
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (context) => ApplicationChatScreen(
           applicationId: appId,
           languageCode: _hi ? 'hi' : 'en',
-          title: title,
-          isSalonOwner: true,
+          title: title.trim(),
+          isSalonOwner: widget.isSalonOwner,
         ),
       ),
     );
@@ -12925,8 +13778,12 @@ class _OwnerChatHubState extends State<_OwnerChatHub> {
                         const SizedBox(height: 8),
                         Text(
                           _hi
-                              ? 'उम्मीदवार कार्ड से संदेश भेजें या यहाँ रिफ्रेश करें।'
-                              : 'Message a candidate from their card, or pull to refresh.',
+                              ? (widget.isSalonOwner
+                                  ? 'कैंडिडेट कार्ड से चैट शुरू करें या यहाँ रिफ्रेश करें।'
+                                  : 'आवेदन से चैट शुरू करें या यहाँ रिफ्रेश करें।')
+                              : (widget.isSalonOwner
+                                  ? 'Start chat from a candidate card, or pull to refresh.'
+                                  : 'Start chat from an application, or pull to refresh.'),
                           textAlign: TextAlign.center,
                           style: TextStyle(fontSize: 14, color: Colors.grey.shade500),
                         ),
@@ -12949,14 +13806,19 @@ class _OwnerChatHubState extends State<_OwnerChatHub> {
                         leading: CircleAvatar(
                           backgroundColor: const Color(0xFFEEEEF8),
                           child: Text(
-                            (t['seekerName']?.toString().isNotEmpty == true)
-                                ? t['seekerName'].toString()[0].toUpperCase()
-                                : '?',
+                            () {
+                              final label = widget.isSalonOwner
+                                  ? t['seekerName']?.toString()
+                                  : t['salonName']?.toString();
+                              return (label != null && label.isNotEmpty) ? label[0].toUpperCase() : '?';
+                            }(),
                             style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF3D3D7B)),
                           ),
                         ),
                         title: Text(
-                          t['seekerName']?.toString() ?? (_hi ? 'उम्मीदवार' : 'Candidate'),
+                          widget.isSalonOwner
+                              ? (t['seekerName']?.toString() ?? (_hi ? 'कैंडिडेट' : 'Candidate'))
+                              : (t['salonName']?.toString() ?? (_hi ? 'सैलून' : 'Salon')),
                           style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15, color: Color(0xFF121A2C)),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -13188,7 +14050,7 @@ class _JobOwnerJobDetailScreenState extends State<JobOwnerJobDetailScreen> {
   Widget build(BuildContext context) {
     final hi = widget.selectedLanguage == Language.hindi;
     return Scaffold(
-      backgroundColor: Colors.grey.shade50,
+      backgroundColor: JobtreeColors.surface,
       appBar: AppBar(
         backgroundColor: Colors.white,
         foregroundColor: const Color(0xFF121A2C),
@@ -13225,8 +14087,13 @@ class _JobOwnerJobDetailScreenState extends State<JobOwnerJobDetailScreen> {
           : _job == null
               ? Center(child: Text(hi ? 'जॉब लोड नहीं हो सकी' : 'Could not load job'))
               : SingleChildScrollView(
-                  padding: AppResponsive.scrollScreenPadding(context),
-                  child: Container(
+                  physics: const ClampingScrollPhysics(),
+                  padding: AppResponsive.scrollScreenPadding(context, bottom: 16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Container(
                     width: double.infinity,
                     padding: AppResponsive.cardPaddingInsets(context),
                     decoration: BoxDecoration(
@@ -13322,6 +14189,8 @@ class _JobOwnerJobDetailScreenState extends State<JobOwnerJobDetailScreen> {
                       ],
                     ),
                   ),
+                    ],
+                  ),
                 ),
     );
   }
@@ -13329,25 +14198,124 @@ class _JobOwnerJobDetailScreenState extends State<JobOwnerJobDetailScreen> {
 
 // ============== OWNER SEEKER PROFILE (browse) ==============
 
-class OwnerSeekerProfileScreen extends StatelessWidget {
+class OwnerSeekerProfileScreen extends StatefulWidget {
   final Language selectedLanguage;
   final Map<String, dynamic> seeker;
   final JobTaxonomyCatalog? taxonomy;
+  final String? applicationId;
+  final String? applicationStatus;
+  final Map<String, dynamic>? applicationData;
+  final String? appliedJobRole;
+  final String? appliedJobLocation;
+  final String? appliedJobCustomRoleName;
 
   const OwnerSeekerProfileScreen({
     super.key,
     required this.selectedLanguage,
     required this.seeker,
     this.taxonomy,
+    this.applicationId,
+    this.applicationStatus,
+    this.applicationData,
+    this.appliedJobRole,
+    this.appliedJobLocation,
+    this.appliedJobCustomRoleName,
   });
 
-  bool get _hi => selectedLanguage == Language.hindi;
+  @override
+  State<OwnerSeekerProfileScreen> createState() => _OwnerSeekerProfileScreenState();
+}
+
+class _OwnerSeekerProfileScreenState extends State<OwnerSeekerProfileScreen> {
+  final ApiService _api = ApiService();
+  Map<String, dynamic>? _application;
+  bool _loadingApp = true;
+  bool _updatingStatus = false;
+  String? _callingId;
+
+  bool get _hi => widget.selectedLanguage == Language.hindi;
+  AppLocalizations get _loc => AppLocalizations(widget.selectedLanguage);
+
+  @override
+  void initState() {
+    super.initState();
+    _loadApplicationContext();
+  }
+
+  Future<void> _loadApplicationContext() async {
+    if (widget.applicationData != null) {
+      setState(() {
+        _application = Map<String, dynamic>.from(widget.applicationData!);
+        _loadingApp = false;
+      });
+      return;
+    }
+    if (widget.applicationId != null) {
+      setState(() {
+        _application = {
+          'applicationId': widget.applicationId,
+          'status': widget.applicationStatus ?? 'applied',
+        };
+        _loadingApp = false;
+      });
+      return;
+    }
+    final seekerId = widget.seeker['id']?.toString();
+    if (seekerId == null) {
+      setState(() => _loadingApp = false);
+      return;
+    }
+    final res = await _api.getOwnerAllApplications(limit: 200);
+    if (!mounted) return;
+    if (res.success && res.data != null) {
+      final apps = (res.data!['applications'] as List<dynamic>? ?? [])
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
+      Map<String, dynamic>? match;
+      for (final a in apps) {
+        final sid = a['seeker'] is Map ? a['seeker']['id']?.toString() : a['seekerId']?.toString();
+        if (sid == seekerId) {
+          match = a;
+          break;
+        }
+      }
+      setState(() {
+        _application = match;
+        _loadingApp = false;
+      });
+    } else {
+      setState(() => _loadingApp = false);
+    }
+  }
 
   String _roleLabel() {
-    final role = seeker['preferredRole']?.toString() ?? '';
+    final role = widget.seeker['preferredRole']?.toString() ?? '';
     if (role.isEmpty) return '—';
-    return taxonomy?.categoryLabel(role, _hi) ??
+    return widget.taxonomy?.categoryLabel(role, _hi) ??
         JobTaxonomyCatalog.toTitleCase(role.replaceAll('_', ' '));
+  }
+
+  String _appliedJobRoleLabel() {
+    final custom = widget.appliedJobCustomRoleName?.trim();
+    if (custom != null && custom.isNotEmpty) return custom;
+    final jobMap = _application?['job'] is Map ? _application!['job'] as Map : null;
+    final customFromJob = jobMap?['customRoleName']?.toString().trim();
+    if (customFromJob != null && customFromJob.isNotEmpty) return customFromJob;
+    final role = widget.appliedJobRole?.trim() ??
+        jobMap?['jobRole']?.toString() ??
+        _application?['jobRole']?.toString() ??
+        '';
+    if (role.isEmpty) return '—';
+    return widget.taxonomy?.categoryLabel(role, _hi) ??
+        JobTaxonomyCatalog.toTitleCase(role.replaceAll('_', ' '));
+  }
+
+  String _appliedJobLocationLabel() {
+    final jobMap = _application?['job'] is Map ? _application!['job'] as Map : null;
+    return widget.appliedJobLocation?.trim() ??
+        jobMap?['location']?.toString() ??
+        _application?['jobLocation']?.toString() ??
+        '—';
   }
 
   String _fmtSalary(dynamic v) {
@@ -13356,6 +14324,478 @@ class OwnerSeekerProfileScreen extends StatelessWidget {
     if (n == null) return '—';
     if (n >= 1000) return '₹${(n / 1000).toStringAsFixed(0)}K';
     return '₹${n.toStringAsFixed(0)}';
+  }
+
+  String? get _applicationId => _application?['applicationId']?.toString();
+  String get _status => _application?['status']?.toString() ?? '';
+
+  Future<void> _updateStatus(String newStatus) async {
+    final appId = _applicationId;
+    if (appId == null || _updatingStatus) return;
+    setState(() => _updatingStatus = true);
+    final res = await _api.updateCandidateStatus(appId, newStatus);
+    if (!mounted) return;
+    setState(() {
+      _updatingStatus = false;
+      if (res.success) {
+        _application = Map<String, dynamic>.from(_application ?? {});
+        _application!['status'] = newStatus;
+      }
+    });
+    if (res.success && mounted && (newStatus == 'hired' || newStatus == 'rejected')) {
+      Navigator.of(context).pop(true);
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(res.success ? _loc.statusUpdateSuccess : (res.message ?? _loc.statusUpdateFailed)),
+        backgroundColor: res.success ? const Color(0xFF3D3D7B) : Colors.red,
+      ),
+    );
+  }
+
+  Future<void> _secureCall() async {
+    final appId = _applicationId;
+    if (appId == null) return;
+    setState(() => _callingId = appId);
+    final res = await _api.initiateSecureCall(appId);
+    if (!mounted) return;
+    setState(() => _callingId = null);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(res.success ? _loc.callInitiated : (res.message ?? _loc.callFailed)),
+        backgroundColor: res.success ? Colors.green : Colors.orange,
+      ),
+    );
+  }
+
+  void _openChat() {
+    final appId = _applicationId;
+    if (appId == null) return;
+    final name = widget.seeker['fullName']?.toString() ?? '';
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => ApplicationChatScreen(
+          applicationId: appId,
+          languageCode: _hi ? 'hi' : 'en',
+          title: name,
+          isSalonOwner: true,
+        ),
+      ),
+    );
+  }
+
+  Future<bool> _confirmAction({
+    required String title,
+    required String message,
+    required Color color,
+    String? confirmText,
+  }) async {
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+        content: Text(message, style: TextStyle(fontSize: 14, color: Colors.grey.shade700)),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: Text(_loc.cancelAction)),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: ElevatedButton.styleFrom(backgroundColor: color, foregroundColor: Colors.white, elevation: 0),
+            child: Text(confirmText ?? _loc.confirmAction),
+          ),
+        ],
+      ),
+    );
+    return result == true;
+  }
+
+  Future<void> _confirmReject() async {
+    final appId = _applicationId;
+    if (appId == null) return;
+    final ok = await _confirmAction(
+      title: _loc.confirmRejectTitle,
+      message: _loc.confirmRejectMessage,
+      color: Colors.red.shade600,
+      confirmText: _loc.rejectAction,
+    );
+    if (ok) await _updateStatus('rejected');
+  }
+
+  Future<void> _confirmHire() async {
+    final ok = await _confirmAction(
+      title: _loc.confirmHireTitle,
+      message: _loc.confirmHireMessage,
+      color: const Color(0xFF4CAF50),
+      confirmText: _loc.markHiredAction,
+    );
+    if (ok) await _updateStatus('hired');
+  }
+
+  Future<void> _completeInterview() async {
+    final appId = _applicationId;
+    if (appId == null) return;
+    final ok = await _confirmAction(
+      title: _loc.markInterviewComplete,
+      message: _loc.hireOrReject,
+      color: const Color(0xFF9C27B0),
+      confirmText: _loc.markInterviewComplete,
+    );
+    if (!ok) return;
+    final res = await _api.completeInterview(appId);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(res.success ? _loc.completeSuccess : (res.message ?? 'Failed')),
+        backgroundColor: res.success ? const Color(0xFF9C27B0) : Colors.red,
+      ),
+    );
+    if (res.success) {
+      setState(() {
+        _application = Map<String, dynamic>.from(_application ?? {});
+        _application!['interviewStatus'] = 'completed';
+      });
+    }
+  }
+
+  String _formatInterviewDateTime(String? iso) {
+    if (iso == null || iso.isEmpty) return '';
+    try {
+      final dt = DateTime.parse(iso).toLocal();
+      return '${dt.day}/${dt.month}/${dt.year} ${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+    } catch (_) {
+      return iso;
+    }
+  }
+
+  Future<void> _showScheduleInterviewModal({bool isReschedule = false}) async {
+    final appId = _applicationId;
+    if (appId == null) return;
+    final existingMode = _application?['interviewMode']?.toString();
+    final existingNotes = _application?['interviewNotes']?.toString();
+    DateTime? selectedDate;
+    TimeOfDay? selectedTime;
+    String selectedMode = existingMode ?? 'in_person';
+    final notesController = TextEditingController(text: existingNotes ?? '');
+    bool isSubmitting = false;
+
+    final result = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => Container(
+          padding: EdgeInsets.only(
+            left: 24,
+            right: 24,
+            top: 24,
+            bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
+          ),
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2)),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  isReschedule ? _loc.rescheduleInterview : _loc.scheduleInterview,
+                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: Color(0xFF1A1A2E)),
+                ),
+                const SizedBox(height: 20),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.calendar_today, color: Color(0xFF9C27B0)),
+                  title: Text(selectedDate == null ? _loc.selectDate : '${selectedDate!.day}/${selectedDate!.month}/${selectedDate!.year}'),
+                  onTap: () async {
+                    final picked = await showDatePicker(
+                      context: ctx,
+                      initialDate: DateTime.now().add(const Duration(days: 1)),
+                      firstDate: DateTime.now(),
+                      lastDate: DateTime.now().add(const Duration(days: 365)),
+                    );
+                    if (picked != null) setModalState(() => selectedDate = picked);
+                  },
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.access_time, color: Color(0xFF9C27B0)),
+                  title: Text(selectedTime == null ? _loc.selectTime : selectedTime!.format(ctx)),
+                  onTap: () async {
+                    final picked = await showTimePicker(context: ctx, initialTime: TimeOfDay.now());
+                    if (picked != null) setModalState(() => selectedTime = picked);
+                  },
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: notesController,
+                  maxLines: 2,
+                  decoration: InputDecoration(
+                    hintText: _loc.notesHint,
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    contentPadding: const EdgeInsets.all(14),
+                  ),
+                ),
+                const SizedBox(height: 24),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: isSubmitting
+                        ? null
+                        : () async {
+                            if (selectedDate == null || selectedTime == null) {
+                              ScaffoldMessenger.of(ctx).showSnackBar(
+                                SnackBar(content: Text(_loc.mustSelectDateTime), backgroundColor: Colors.orange),
+                              );
+                              return;
+                            }
+                            setModalState(() => isSubmitting = true);
+                            final dateTime = DateTime(
+                              selectedDate!.year,
+                              selectedDate!.month,
+                              selectedDate!.day,
+                              selectedTime!.hour,
+                              selectedTime!.minute,
+                            );
+                            final response = isReschedule
+                                ? await _api.rescheduleInterview(
+                                    appId,
+                                    interviewAt: dateTime.toUtc().toIso8601String(),
+                                    mode: selectedMode,
+                                    notes: notesController.text,
+                                  )
+                                : await _api.scheduleInterview(
+                                    appId,
+                                    interviewAt: dateTime.toUtc().toIso8601String(),
+                                    mode: selectedMode,
+                                    notes: notesController.text,
+                                  );
+                            setModalState(() => isSubmitting = false);
+                            if (response.success) {
+                              Navigator.of(ctx).pop(true);
+                            } else {
+                              ScaffoldMessenger.of(ctx).showSnackBar(
+                                SnackBar(content: Text(response.message ?? 'Failed'), backgroundColor: Colors.red),
+                              );
+                            }
+                          },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF9C27B0),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      elevation: 0,
+                    ),
+                    child: isSubmitting
+                        ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                        : Text(isReschedule ? _loc.rescheduleInterview : _loc.scheduleInterview,
+                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    if (result == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(isReschedule ? _loc.rescheduleSuccess : _loc.scheduleSuccess),
+          backgroundColor: const Color(0xFF9C27B0),
+        ),
+      );
+      if (_status == 'shortlisted') {
+        await _updateStatus('interview');
+      }
+    }
+  }
+
+  Widget _pipelineActions() {
+    final status = _status;
+    final interviewStatus = _application?['interviewStatus']?.toString() ?? 'not_scheduled';
+    final interviewAt = _application?['interviewScheduledAt']?.toString();
+
+    if (status == 'rejected' || status == 'hired') {
+      return Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Text(
+          status == 'hired'
+              ? (_hi ? 'यह उम्मीदवार हायर हो चुका है।' : 'This candidate has been hired.')
+              : (_hi ? 'यह उम्मीदवार अस्वीकार किया गया।' : 'This candidate was rejected.'),
+          style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            _actionBtn(
+              label: _loc.seekerCallBtn,
+              icon: Icons.phone_outlined,
+              onPressed: _callingId == _applicationId ? null : _secureCall,
+            ),
+            const SizedBox(width: 8),
+            _actionBtn(label: _loc.seekerChatBtn, icon: Icons.chat_bubble_outline, onPressed: _openChat),
+          ],
+        ),
+        const SizedBox(height: 10),
+        if (status == 'applied')
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              onPressed: _updatingStatus ? null : () => _updateStatus('shortlisted'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF2196F3),
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                elevation: 0,
+              ),
+              child: Text(_loc.shortlistAction),
+            ),
+          ),
+        if (status == 'applied') const SizedBox(height: 8),
+        if (status == 'applied')
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton(
+              onPressed: _updatingStatus ? null : _confirmReject,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.red.shade600,
+                side: BorderSide(color: Colors.red.shade300),
+                padding: const EdgeInsets.symmetric(vertical: 12),
+              ),
+              child: Text(_loc.rejectAction),
+            ),
+          ),
+        if (status == 'shortlisted') ...[
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              onPressed: _updatingStatus ? null : () => _showScheduleInterviewModal(),
+              icon: const Icon(Icons.event, size: 18),
+              label: Text(_loc.scheduleInterview),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF9C27B0),
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                elevation: 0,
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton(
+            onPressed: _updatingStatus ? null : _confirmReject,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: Colors.red.shade600,
+              side: BorderSide(color: Colors.red.shade300),
+              padding: const EdgeInsets.symmetric(vertical: 12),
+            ),
+            child: Text(_loc.rejectAction),
+          ),
+        ],
+        if (status == 'interview') ...[
+          if (interviewStatus == 'scheduled' && interviewAt != null) ...[
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF3E5F5),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFF9C27B0).withOpacity(0.3)),
+              ),
+              child: Text(
+                '${_loc.interviewScheduled}: ${_formatInterviewDateTime(interviewAt)}',
+                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF7B1FA2)),
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: _updatingStatus ? null : () => _showScheduleInterviewModal(isReschedule: true),
+                  child: Text(_loc.rescheduleInterview, style: const TextStyle(fontSize: 12)),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: ElevatedButton(
+                  onPressed: _updatingStatus ? null : _completeInterview,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF9C27B0),
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                  ),
+                  child: Text(_loc.markInterviewComplete, style: const TextStyle(fontSize: 12)),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: ElevatedButton(
+                  onPressed: _updatingStatus ? null : _confirmHire,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF4CAF50),
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
+                  child: Text(_loc.markHiredAction),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: _updatingStatus ? null : _confirmReject,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.red.shade600,
+                    side: BorderSide(color: Colors.red.shade300),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
+                  child: Text(_loc.rejectAction),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  String _statusDisplayLabel() {
+    switch (_status) {
+      case 'applied':
+        return _loc.statusApplied;
+      case 'shortlisted':
+        return _loc.statusShortlisted;
+      case 'interview':
+        return _loc.statusInterview;
+      case 'rejected':
+        return _loc.statusRejected;
+      case 'hired':
+        return _loc.statusHired;
+      default:
+        return _status;
+    }
   }
 
   Widget _row(String label, String value) {
@@ -13379,93 +14819,156 @@ class OwnerSeekerProfileScreen extends StatelessWidget {
     );
   }
 
+  Widget _actionBtn({required String label, required VoidCallback? onPressed, IconData icon = Icons.touch_app_outlined}) {
+    return Expanded(
+      child: OutlinedButton.icon(
+        onPressed: onPressed,
+        icon: Icon(icon, size: 16),
+        label: Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: const Color(0xFF3D3D7B),
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+          side: const BorderSide(color: Color(0xFF3D3D7B)),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final loc = AppLocalizations(selectedLanguage);
-    final name = seeker['fullName']?.toString() ?? '—';
-    final photo = seeker['profilePhotoUrl']?.toString() ?? '';
-    final skills = (seeker['skills'] as List<dynamic>? ?? []).map((e) => e.toString()).toList();
-    final completion = seeker['profileCompletionPercent'] is num
-        ? (seeker['profileCompletionPercent'] as num).toInt()
-        : 0;
-    final years = seeker['experienceYears'];
+    final name = widget.seeker['fullName']?.toString() ?? '—';
+    final photo = widget.seeker['profilePhotoUrl']?.toString() ?? '';
+    final skills = (widget.seeker['skills'] as List<dynamic>? ?? []).map((e) => e.toString()).toList();
+    final skillText = skills.isEmpty
+        ? ''
+        : skills.map((s) => widget.taxonomy?.compoundLabel(s, _hi) ?? s).join(', ');
+    final years = widget.seeker['experienceYears'];
     final expText = years is num && years > 0
         ? (_hi ? '$years साल' : '$years years')
-        : (seeker['experience']?.toString().isNotEmpty == true
-            ? seeker['experience'].toString()
+        : (widget.seeker['experience']?.toString().isNotEmpty == true
+            ? widget.seeker['experience'].toString()
             : (_hi ? 'फ्रेशर' : 'Fresher'));
+    final portfolio = widget.seeker['workPortfolioUrls'] as List<dynamic>? ?? [];
 
     return Scaffold(
-      backgroundColor: Colors.grey.shade50,
+      backgroundColor: JobtreeColors.surface,
       appBar: AppBar(
         title: Text(_hi ? 'कैंडिडेट प्रोफ़ाइल' : 'Candidate profile'),
       ),
       body: SingleChildScrollView(
-        padding: AppResponsive.scrollScreenPadding(context),
-        child: Container(
-          width: double.infinity,
-          padding: AppResponsive.cardPaddingInsets(context),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+        physics: const ClampingScrollPhysics(),
+        padding: AppResponsive.scrollScreenPadding(context, bottom: 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              width: double.infinity,
+              padding: AppResponsive.cardPaddingInsets(context),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: AppResponsive.ownerHomeCardBorder, width: 1.5),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  CircleAvatar(
-                    radius: 32,
-                    backgroundColor: const Color(0xFFEEEEF8),
-                    backgroundImage: photo.isNotEmpty ? NetworkImage(photo) : null,
-                    child: photo.isEmpty
-                        ? Text(
-                            name.isNotEmpty ? name[0].toUpperCase() : '?',
-                            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: Color(0xFF3D3D7B)),
-                          )
-                        : null,
+                  Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 32,
+                        backgroundColor: const Color(0xFFEEEEF8),
+                        backgroundImage: photo.isNotEmpty ? NetworkImage(photo) : null,
+                        child: photo.isEmpty
+                            ? Text(
+                                name.isNotEmpty ? name[0].toUpperCase() : '?',
+                                style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: Color(0xFF3D3D7B)),
+                              )
+                            : null,
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
-                        const SizedBox(height: 4),
-                        Text('$completion% ${_hi ? 'प्रोफ़ाइल पूरी' : 'profile complete'}',
-                            style: TextStyle(fontSize: 13, color: Colors.grey.shade600)),
-                      ],
+                  const SizedBox(height: 20),
+                  if (_applicationId != null) ...[
+                    _row(_hi ? 'आवेदन की भूमिका' : 'Applied role', _appliedJobRoleLabel()),
+                    _row(_hi ? 'जॉब लोकेशन' : 'Job location', _appliedJobLocationLabel()),
+                    _row(_hi ? 'स्थिति' : 'Status', _statusDisplayLabel()),
+                    const Divider(height: 24),
+                  ],
+                  _row(_loc.roleLabel, _roleLabel()),
+                  _row(
+                    _loc.locationLabel,
+                    widget.seeker['city']?.toString() ?? '—',
+                  ),
+                  _row(_loc.experienceLabel, expText),
+                  _row(
+                    _loc.salaryLabel,
+                    widget.seeker['expectedSalaryMax'] != null
+                        ? '${_fmtSalary(widget.seeker['expectedSalary'])} - ${_fmtSalary(widget.seeker['expectedSalaryMax'])} ${_loc.perMonth}'
+                        : _fmtSalary(widget.seeker['expectedSalary']),
+                  ),
+                  if (widget.seeker['gender'] != null)
+                    _row(_loc.genderLabel, widget.seeker['gender'].toString()),
+                  if (widget.seeker['jobType'] != null)
+                    _row(_loc.workTypeLabel, widget.seeker['jobType'].toString()),
+                  if (skillText.isNotEmpty)
+                    _row(_loc.selectSkills, skillText),
+                  if (portfolio.isNotEmpty) ...[
+                    Text(_hi ? 'काम की फोटो / वीडियो' : 'Work portfolio', style: TextStyle(fontSize: 13, color: Colors.grey.shade600)),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      height: 80,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: portfolio.length,
+                        separatorBuilder: (_, __) => const SizedBox(width: 8),
+                        itemBuilder: (context, i) {
+                          final item = portfolio[i] is Map ? portfolio[i] as Map : {'url': portfolio[i].toString()};
+                          final url = item['url']?.toString() ?? '';
+                          final isVideo = item['kind']?.toString() == 'video';
+                          return GestureDetector(
+                            onTap: () async {
+                              if (isVideo) {
+                                final uri = Uri.parse(url);
+                                if (await canLaunchUrl(uri)) await launchUrl(uri, mode: LaunchMode.externalApplication);
+                              } else {
+                                showJobtreeImagePreview(context, url, hindi: _hi);
+                              }
+                            },
+                            child: jobtreeMediaThumbnail(urlOrPath: url, width: 80, height: 80),
+                          );
+                        },
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ),
-              const SizedBox(height: 20),
-              _row(loc.roleLabel, _roleLabel()),
-              _row(loc.locationLabel, seeker['city']?.toString() ?? '—'),
-              _row(loc.experienceLabel, expText),
-              _row(
-                loc.salaryLabel,
-                seeker['expectedSalaryMax'] != null
-                    ? '${_fmtSalary(seeker['expectedSalary'])} - ${_fmtSalary(seeker['expectedSalaryMax'])} ${loc.perMonth}'
-                    : _fmtSalary(seeker['expectedSalary']),
-              ),
-              if (skills.isNotEmpty) ...[
-                Text(loc.selectSkills, style: TextStyle(fontSize: 13, color: Colors.grey.shade600)),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: skills.map((s) {
-                    final lab = taxonomy?.compoundLabel(s, _hi) ?? s;
-                    return Chip(
-                      label: Text(lab, style: const TextStyle(fontSize: 11)),
-                      visualDensity: VisualDensity.compact,
-                    );
-                  }).toList(),
+            ),
+            if (_loadingApp)
+              const Center(child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator()))
+            else if (_applicationId != null) ...[
+              const SizedBox(height: 12),
+              _pipelineActions(),
+            ] else
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text(
+                  _hi
+                      ? 'इस कैंडिडेट ने अभी आपकी जॉब पर आवेदन नहीं किया — आवेदन आने पर कॉल/चैट/शॉर्टलिस्ट उपलब्ध होंगे।'
+                      : 'This candidate has not applied to your jobs yet — call/chat/shortlist unlock after they apply.',
+                  style: TextStyle(fontSize: 13, color: Colors.grey.shade600, height: 1.4),
                 ),
-              ],
-            ],
-          ),
+              ),
+          ],
         ),
       ),
     );
@@ -13481,6 +14984,7 @@ class OwnerApplicantsFilterScreen extends StatefulWidget {
   final List<String>? cityOptions;
   final String? initialJobRole;
   final String? initialCity;
+  final bool seekerJobFilter;
 
   const OwnerApplicantsFilterScreen({
     super.key,
@@ -13490,6 +14994,7 @@ class OwnerApplicantsFilterScreen extends StatefulWidget {
     this.cityOptions,
     this.initialJobRole,
     this.initialCity,
+    this.seekerJobFilter = false,
   });
 
   @override
@@ -13544,15 +15049,17 @@ class _OwnerApplicantsFilterScreenState extends State<OwnerApplicantsFilterScree
   Widget build(BuildContext context) {
     final jobTypes = _jobTypeOptions();
     final cities = _cityOptions();
+    final hi = widget.selectedLanguage == Language.hindi;
+    final seeker = widget.seekerJobFilter;
 
     return Scaffold(
-      backgroundColor: Colors.grey.shade50,
+      backgroundColor: JobtreeColors.surface,
       appBar: AppBar(
         backgroundColor: Colors.white,
         elevation: 0,
         title: Text(
-          _loc.applicantFiltersTitle,
-          style: const TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF121A2C)),
+          seeker ? _loc.seekerJobFiltersTitle : _loc.applicantFiltersTitle,
+          style: const TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF121A2C), fontSize: 17),
         ),
         iconTheme: const IconThemeData(color: Color(0xFF121A2C)),
       ),
@@ -13566,47 +15073,41 @@ class _OwnerApplicantsFilterScreenState extends State<OwnerApplicantsFilterScree
               style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.grey.shade700),
             ),
             const SizedBox(height: 8),
-            DropdownButtonFormField<String?>(
-              value: _jobRole,
-              decoration: InputDecoration(
-                filled: true,
-                fillColor: Colors.white,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+            if (widget.taxonomy != null) ...[
+              JobTypeFilterPicker(
+                hindi: hi,
+                taxonomy: widget.taxonomy!,
+                selectedCategoryId: _jobRole,
+                allTypesLabel: _loc.allJobTypesFilter,
+                onSelected: (v) => setState(() => _jobRole = v),
               ),
-              items: [
-                DropdownMenuItem<String?>(
-                  value: null,
-                  child: Text(_loc.allJobTypesFilter),
+            ] else ...[
+              DropdownButtonFormField<String?>(
+                value: _jobRole,
+                decoration: InputDecoration(
+                  filled: true,
+                  fillColor: Colors.white,
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                 ),
-                ...jobTypes.map(
-                  (o) => DropdownMenuItem<String?>(value: o.id, child: Text(o.label)),
-                ),
-              ],
-              onChanged: (v) => setState(() => _jobRole = v),
-            ),
+                items: [
+                  DropdownMenuItem<String?>(value: null, child: Text(_loc.allJobTypesFilter)),
+                  ...jobTypes.map((o) => DropdownMenuItem<String?>(value: o.id, child: Text(o.label))),
+                ],
+                onChanged: (v) => setState(() => _jobRole = v),
+              ),
+            ],
             const SizedBox(height: 20),
             Text(
               _loc.locationLabel,
               style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.grey.shade700),
             ),
             const SizedBox(height: 8),
-            DropdownButtonFormField<String?>(
-              value: _city,
-              decoration: InputDecoration(
-                filled: true,
-                fillColor: Colors.white,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-              items: [
-                DropdownMenuItem<String?>(
-                  value: null,
-                  child: Text(_loc.allCitiesFilter),
-                ),
-                ...cities.map(
-                  (c) => DropdownMenuItem<String?>(value: c, child: Text(c)),
-                ),
-              ],
-              onChanged: (v) => setState(() => _city = v),
+            SearchableLocationPicker(
+              cities: cities,
+              selected: _city,
+              allCitiesLabel: _loc.allCitiesFilter,
+              searchHint: hi ? 'लोकेशन खोजें…' : 'Search location…',
+              onSelected: (v) => setState(() => _city = v),
             ),
             const SizedBox(height: 32),
             SizedBox(
@@ -13623,7 +15124,7 @@ class _OwnerApplicantsFilterScreenState extends State<OwnerApplicantsFilterScree
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
                 child: Text(
-                  _loc.applyFilters,
+                  seeker ? _loc.showJobsNow : _loc.applyFilters,
                   style: const TextStyle(fontWeight: FontWeight.w600, color: Colors.white),
                 ),
               ),
@@ -13673,7 +15174,10 @@ class _CandidateListScreenState extends State<CandidateListScreen> {
   List<Map<String, dynamic>> _applications = [];
   int _totalApplications = 0;
   Map<String, int> _statusBreakdown = {};
-  String _selectedFilter = 'all';
+  JobTaxonomyCatalog? _taxonomy;
+  String? _jobRole;
+  String? _jobCustomRoleName;
+  String _selectedFilter = 'all'; // legacy list UI helpers
 
   // Vacancy tracking
   int _vacancyCount = 1;
@@ -13690,6 +15194,9 @@ class _CandidateListScreenState extends State<CandidateListScreen> {
   void initState() {
     super.initState();
     _localizations = AppLocalizations(widget.selectedLanguage);
+    JobTaxonomyCatalog.instance().then((cat) {
+      if (mounted) setState(() => _taxonomy = cat);
+    });
     _loadCandidates();
   }
 
@@ -13700,11 +15207,7 @@ class _CandidateListScreenState extends State<CandidateListScreen> {
       _hasError = false;
     });
 
-    final statusFilter = _selectedFilter == 'all' ? null : _selectedFilter;
-    final response = await _apiService.getJobCandidates(
-      widget.jobId,
-      status: statusFilter,
-    );
+    final response = await _apiService.getJobCandidates(widget.jobId);
 
     if (!mounted) return;
 
@@ -13728,6 +15231,8 @@ class _CandidateListScreenState extends State<CandidateListScreen> {
         _vacancyCount = jobInfo['vacancyCount'] ?? 1;
         _hiredCount = jobInfo['hiredCount'] ?? (_statusBreakdown['hired'] ?? 0);
         _vacancyFull = jobInfo['vacancyFull'] ?? (_hiredCount >= _vacancyCount);
+        _jobRole = jobInfo['jobRole']?.toString();
+        _jobCustomRoleName = jobInfo['customRoleName']?.toString();
         _isLoading = false;
       });
     } else {
@@ -13932,26 +15437,13 @@ class _CandidateListScreenState extends State<CandidateListScreen> {
           icon: const Icon(Icons.arrow_back, color: Color(0xFF3D3D7B)),
           onPressed: () => Navigator.of(context).pop(),
         ),
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              _localizations.candidateListTitle,
-              style: const TextStyle(
-                color: Color(0xFF1A1A2E),
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            Text(
-              '${widget.jobTitle} • ${widget.jobLocation}',
-              style: TextStyle(
-                color: Colors.grey.shade600,
-                fontSize: 13,
-                fontWeight: FontWeight.w400,
-              ),
-            ),
-          ],
+        title: Text(
+          _localizations.candidateListTitle,
+          style: const TextStyle(
+            color: Color(0xFF1A1A2E),
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+          ),
         ),
       ),
       body: _isLoading
@@ -13970,9 +15462,9 @@ class _CandidateListScreenState extends State<CandidateListScreen> {
             )
           : _hasError
               ? _buildErrorState()
-              : _applications.isEmpty && _selectedFilter == 'all'
+              : _applications.isEmpty
                   ? _buildEmptyState()
-                  : _buildCandidatesList(),
+                  : _buildCandidatesGrid(),
     );
   }
 
@@ -14037,6 +15529,156 @@ class _CandidateListScreenState extends State<CandidateListScreen> {
               textAlign: TextAlign.center,
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Map<String, dynamic> _normalizeSeeker(Map<String, dynamic> seeker) => jobtreeNormalizeSeeker(seeker);
+
+  void _openApplicantProfile(Map<String, dynamic> application) {
+    final seeker = _normalizeSeeker(Map<String, dynamic>.from(application['seeker'] as Map? ?? {}));
+    Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (context) => OwnerSeekerProfileScreen(
+          selectedLanguage: widget.selectedLanguage,
+          seeker: seeker,
+          taxonomy: _taxonomy,
+          applicationId: application['applicationId']?.toString(),
+          applicationStatus: application['status']?.toString(),
+          applicationData: application,
+          appliedJobRole: _jobRole,
+          appliedJobLocation: widget.jobLocation,
+          appliedJobCustomRoleName: _jobCustomRoleName,
+        ),
+      ),
+    ).then((changed) {
+      if (mounted && changed == true) _loadCandidates();
+    });
+  }
+
+  String _applicantRoleLabel(Map<String, dynamic> seeker) {
+    final role = seeker['preferredRole']?.toString() ?? '';
+    if (role.isEmpty) return '—';
+    final hi = widget.selectedLanguage == Language.hindi;
+    return _taxonomy?.categoryLabel(role, hi) ??
+        JobTaxonomyCatalog.toTitleCase(role.replaceAll('_', ' '));
+  }
+
+  Widget _buildCandidatesGrid() {
+    return Column(
+      children: [
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          color: Colors.white,
+          child: Text(
+            '${_localizations.totalApplications}: $_totalApplications',
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF3D3D7B)),
+          ),
+        ),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: _loadCandidates,
+            color: const Color(0xFF3D3D7B),
+            child: GridView.builder(
+              padding: const EdgeInsets.all(12),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                crossAxisSpacing: 10,
+                mainAxisSpacing: 10,
+                childAspectRatio: 0.85,
+              ),
+              itemCount: _applications.length,
+              itemBuilder: (context, index) => _buildApplicantGridCard(_applications[index]),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildApplicantGridCard(Map<String, dynamic> application) {
+    final seeker = _normalizeSeeker(Map<String, dynamic>.from(application['seeker'] as Map? ?? {}));
+    final name = seeker['fullName']?.toString() ?? '—';
+    final city = seeker['city']?.toString() ?? '';
+    final status = application['status']?.toString() ?? 'applied';
+    final photo = seeker['profilePhotoUrl']?.toString() ?? '';
+
+    return Material(
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: AppResponsive.ownerHomeCardBorder, width: 1.5),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () => _openApplicantProfile(application),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  CircleAvatar(
+                    radius: 20,
+                    backgroundColor: const Color(0xFFEEEEF8),
+                    backgroundImage: photo.isNotEmpty ? NetworkImage(photo) : null,
+                    child: photo.isEmpty
+                        ? Text(
+                            name.isNotEmpty ? name[0].toUpperCase() : '?',
+                            style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF3D3D7B)),
+                          )
+                        : null,
+                  ),
+                  const Spacer(),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: _getStatusBgColor(status),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      _getStatusLabel(status),
+                      style: TextStyle(fontSize: 9, fontWeight: FontWeight.w600, color: _getStatusColor(status)),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                name,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Color(0xFF121A2C)),
+              ),
+              if (city.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    Icon(Icons.location_on_outlined, size: 12, color: Colors.grey.shade500),
+                    const SizedBox(width: 2),
+                    Expanded(
+                      child: Text(
+                        city,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+              const Spacer(),
+              Text(
+                _applicantRoleLabel(seeker),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: Color(0xFF3D3D7B)),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -14280,84 +15922,50 @@ class _CandidateListScreenState extends State<CandidateListScreen> {
 
           if (applicationId.toString().isNotEmpty && status != 'rejected') ...[
             const SizedBox(height: 10),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (context) => ApplicationChatScreen(
-                        applicationId: applicationId.toString(),
-                        languageCode: widget.selectedLanguage == Language.hindi ? 'hi' : 'en',
-                        title: fullName.toString(),
-                        isSalonOwner: true,
-                      ),
-                    ),
-                  );
-                },
-                icon: const Icon(Icons.chat_bubble_outline, size: 18),
-                label: Text(widget.selectedLanguage == Language.hindi ? 'संदेश' : 'Message'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: const Color(0xFF3D3D7B),
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  side: const BorderSide(color: Color(0xFF3D3D7B)),
-                ),
-              ),
-            ),
-          ],
-
-          // Call (Secure) button — only for shortlisted / interview
-          if (status == 'shortlisted' || status == 'interview') ...[
-            const SizedBox(height: 10),
-            SizedBox(
-              width: double.infinity,
-              child: _callingApplicationId == applicationId
-                  ? Container(
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF3E5F5),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF7B1FA2)),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            _localizations.connecting,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xFF7B1FA2),
-                            ),
-                          ),
-                        ],
-                      ),
-                    )
-                  : OutlinedButton.icon(
-                      onPressed: () => _initiateSecureCall(applicationId),
-                      icon: const Icon(Icons.phone, size: 16),
-                      label: Text(_localizations.callSecure),
+            Row(
+              children: [
+                if (status == 'shortlisted' || status == 'interview')
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _callingApplicationId == applicationId
+                          ? null
+                          : () => _initiateSecureCall(applicationId),
+                      icon: const Icon(Icons.phone_outlined, size: 16),
+                      label: Text(_localizations.seekerCallBtn),
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFF7B1FA2),
+                        foregroundColor: const Color(0xFF3D3D7B),
                         padding: const EdgeInsets.symmetric(vertical: 10),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                        side: const BorderSide(color: Color(0xFF7B1FA2)),
+                        side: const BorderSide(color: Color(0xFF3D3D7B)),
                       ),
                     ),
-            ),
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(
-                _localizations.secureCallInfo,
-                style: TextStyle(fontSize: 11, color: Colors.grey.shade500, fontStyle: FontStyle.italic),
-                textAlign: TextAlign.center,
-              ),
+                  ),
+                if (status == 'shortlisted' || status == 'interview') const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (context) => ApplicationChatScreen(
+                            applicationId: applicationId.toString(),
+                            languageCode: widget.selectedLanguage == Language.hindi ? 'hi' : 'en',
+                            title: fullName.toString(),
+                            isSalonOwner: true,
+                          ),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.chat_bubble_outline, size: 18),
+                    label: Text(_localizations.seekerChatBtn),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFF3D3D7B),
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      side: const BorderSide(color: Color(0xFF3D3D7B)),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
 
@@ -15063,7 +16671,7 @@ class _SalonEditProfileScreenState extends State<SalonEditProfileScreen> {
     final addrLabel = widget.selectedLanguage == Language.hindi ? 'पूरा पता (वैकल्पिक)' : 'Full address (optional)';
 
     return Scaffold(
-      backgroundColor: Colors.grey.shade50,
+      backgroundColor: JobtreeColors.surface,
       appBar: AppBar(
         elevation: 0,
         backgroundColor: Colors.white,
@@ -15219,8 +16827,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String? _profilePhotoUrl;
   bool _isLoading = true;
   bool _completionCardDismissed = false;
-  bool _salonDetailsExpanded = false;
-  bool _verificationExpanded = false;
+  bool _salonDetailsExpanded = true;
+  bool _verificationExpanded = true;
   bool _uploadingExtraPhoto = false;
   bool _uploadingVerification = false;
 
@@ -15515,6 +17123,82 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
+  Future<void> _addSalonVideoFromPicker() async {
+    if (_uploadingExtraPhoto || _isLoading) return;
+    setState(() => _uploadingExtraPhoto = true);
+    try {
+      final res = await FilePicker.platform.pickFiles(
+        type: FileType.video,
+        withData: true,
+      );
+      if (res == null || res.files.isEmpty) return;
+      final f = res.files.first;
+      final bytes = f.bytes;
+      if (bytes == null || bytes.isEmpty) return;
+      final name = f.name;
+      final ct = jobtreeInferDocContentType(name, f.extension);
+      final uploadRes = await _apiService.uploadSalonMediaDirect(
+        bodyBytes: bytes,
+        contentType: ct,
+        mediaType: 'video',
+        isPrimary: false,
+        filename: name,
+      );
+      if (!uploadRes.success) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(uploadRes.message ?? 'Upload failed'), backgroundColor: Colors.redAccent),
+        );
+        return;
+      }
+      if (!mounted) return;
+      await _loadProfileData(quiet: true);
+      widget.onProfileUpdated();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(_currentLanguage == Language.hindi ? 'वीडियो जोड़ा गया' : 'Video added'),
+          backgroundColor: const Color(0xFF3D3D7B),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString()), backgroundColor: Colors.redAccent),
+      );
+    } finally {
+      if (mounted) setState(() => _uploadingExtraPhoto = false);
+    }
+  }
+
+  Future<void> _deleteSalonMedia(String mediaId) async {
+    final res = await _apiService.deleteMedia(mediaId);
+    if (!mounted) return;
+    if (res.success) {
+      await _loadProfileData(quiet: true);
+      widget.onProfileUpdated();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(_currentLanguage == Language.hindi ? 'मीडिया हटाया गया' : 'Media removed')),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(res.message ?? 'Delete failed'), backgroundColor: Colors.redAccent),
+      );
+    }
+  }
+
+  void _openSalonMediaItem(SalonMediaItem m) {
+    if (m.isVideo) {
+      launchUrl(Uri.parse(m.mediaUrl), mode: LaunchMode.externalApplication);
+      return;
+    }
+    showJobtreeImagePreview(
+      context,
+      m.mediaUrl,
+      hindi: _currentLanguage == Language.hindi,
+      onDelete: m.id.isNotEmpty ? () => _deleteSalonMedia(m.id) : null,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
@@ -15524,8 +17208,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return RefreshIndicator(
       onRefresh: () => _loadProfileData(quiet: true),
       child: SingleChildScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.only(bottom: 80, top: 8),
+        physics: const ClampingScrollPhysics(),
+        padding: const EdgeInsets.only(bottom: 24, top: 8),
         child: ResponsiveContent(
           child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -15559,7 +17243,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             // 6. SETTINGS
             _buildSettingsSection(),
             
-            const SizedBox(height: 80), // Space for bottom nav
+            const SizedBox(height: 24),
           ],
         ),
         ),
@@ -15579,6 +17263,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppResponsive.ownerHomeCardBorder, width: 1.5),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.05),
@@ -15722,14 +17407,50 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
             ),
           ),
-          const SizedBox(height: 8),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              _localizations.tapToEditProfile,
-              style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+          if ((_profileCompletion?.completionPercent ?? _salonProfile?.profileCompletionPercent ?? 100) < 100) ...[
+            const SizedBox(height: 16),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ProfilePercentRing(
+                  size: 52,
+                  percent: _profileCompletion?.completionPercent ?? _salonProfile?.profileCompletionPercent ?? 0,
+                  strokeWidth: 5,
+                  valueColor: const Color(0xFFF9A825),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _localizations.completeProfileToGetBetterCandidates,
+                        style: TextStyle(fontSize: 13, color: Colors.grey.shade800, height: 1.35),
+                      ),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        height: 36,
+                        child: ElevatedButton(
+                          onPressed: _openEditSalonProfile,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF3D3D7B),
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                          ),
+                          child: Text(
+                            _localizations.completeNow,
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-          ),
+          ],
+          const SizedBox(height: 8),
         ],
       ),
     );
@@ -16169,12 +17890,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
   
-  // 3. SALON DETAILS CARD (Collapsible)
+  // 3. SALON DETAILS CARD (always visible)
   Widget _buildSalonDetailsCard() {
     return Container(
+      padding: AppResponsive.cardPaddingInsets(context),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppResponsive.ownerHomeCardBorder, width: 1.5),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.05),
@@ -16184,71 +17907,47 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ],
       ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header (always visible)
-          InkWell(
-            onTap: () {
-              setState(() {
-                _salonDetailsExpanded = !_salonDetailsExpanded;
-              });
-            },
-            child: Padding(
-              padding: AppResponsive.cardPaddingInsets(context),
-              child: Row(
-                children: [
-                  const Icon(Icons.business, color: Color(0xFF3D3D7B)),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      _localizations.salonDetailsProfile,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF121A2C),
-                      ),
-                    ),
+          Row(
+            children: [
+              const Icon(Icons.business, color: Color(0xFF3D3D7B)),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  _localizations.salonDetailsProfile,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF121A2C),
                   ),
-                  Icon(
-                    _salonDetailsExpanded ? Icons.expand_less : Icons.expand_more,
-                    color: Colors.grey.shade600,
-                  ),
-                ],
+                ),
               ),
-            ),
+            ],
           ),
-          
-          // Expanded content
-          if (_salonDetailsExpanded)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildDetailRow(
-                    _localizations.salonName,
-                    _salonProfile?.salonName ?? _localizations.notAdded,
-                    valueTrailing: _salonProfile?.isSalonVerified == true
-                        ? const Icon(Icons.verified, color: Color(0xFF1565C0), size: 18)
-                        : null,
-                  ),
-                  const SizedBox(height: 16),
-                  _buildDetailRow(
-                    _localizations.ownerManagerName,
-                    _salonProfile?.ownerName ?? _localizations.notAdded,
-                  ),
-                  const SizedBox(height: 16),
-                  _buildDetailRow(
-                    _localizations.city,
-                    _salonProfile?.city ?? _localizations.notAdded,
-                  ),
-                  const SizedBox(height: 16),
-                  _buildDetailRow(
-                    _localizations.contactNumber,
-                    _salonProfile?.phoneNumber ?? _localizations.notAdded,
-                  ),
-                ],
-              ),
-            ),
+          const SizedBox(height: 16),
+          _buildDetailRow(
+            _localizations.salonName,
+            _salonProfile?.salonName ?? _localizations.notAdded,
+            valueTrailing: _salonProfile?.isSalonVerified == true
+                ? const Icon(Icons.verified, color: Color(0xFF1565C0), size: 18)
+                : null,
+          ),
+          const SizedBox(height: 16),
+          _buildDetailRow(
+            _localizations.ownerManagerName,
+            _salonProfile?.ownerName ?? _localizations.notAdded,
+          ),
+          const SizedBox(height: 16),
+          _buildDetailRow(
+            _localizations.city,
+            _salonProfile?.city ?? _localizations.notAdded,
+          ),
+          const SizedBox(height: 16),
+          _buildDetailRow(
+            _localizations.contactNumber,
+            _salonProfile?.phoneNumber ?? _localizations.notAdded,
+          ),
         ],
       ),
     );
@@ -16353,16 +18052,41 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Future<void> _openVerificationDocUrl(String? url) async {
+  Future<void> _openVerificationDocUrl(String? url, {String? docId}) async {
     if (url == null || url.isEmpty || !mounted) return;
-    final uri = Uri.parse(url);
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } else if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(_currentLanguage == Language.hindi ? 'लिंक नहीं खुल सका' : 'Could not open link')),
-      );
+    final path = url.split('?').first.toLowerCase();
+    if (path.endsWith('.pdf')) {
+      final uri = Uri.parse(url);
+      if (await canLaunchUrl(uri)) {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(_currentLanguage == Language.hindi ? 'PDF नहीं खुल सका' : 'Could not open PDF')),
+        );
+      }
+      return;
     }
+    if (!mounted) return;
+    showJobtreeImagePreview(
+      context,
+      url,
+      hindi: _currentLanguage == Language.hindi,
+      onDelete: docId != null && docId.isNotEmpty
+          ? () async {
+              final res = await _apiService.deleteSalonVerificationDocument(docId);
+              if (!mounted) return;
+              if (res.success) {
+                await _loadProfileData(quiet: true);
+                widget.onProfileUpdated();
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(_currentLanguage == Language.hindi ? 'दस्तावेज़ हटाया गया' : 'Document removed'),
+                  ),
+                );
+              }
+            }
+          : null,
+    );
   }
 
   Future<void> _pickAndUploadVerificationDoc(String docType) async {
@@ -16425,6 +18149,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppResponsive.ownerHomeCardBorder, width: 1.5),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.05),
@@ -16434,45 +18159,33 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ],
       ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          InkWell(
-            onTap: () {
-              setState(() {
-                _verificationExpanded = !_verificationExpanded;
-              });
-            },
-            child: Padding(
-              padding: AppResponsive.cardPaddingInsets(context),
-              child: Row(
-                children: [
-                  const Icon(Icons.verified_user, color: Color(0xFF3D3D7B)),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      _localizations.verificationDocuments,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF121A2C),
-                      ),
+          Padding(
+            padding: AppResponsive.cardPaddingInsets(context),
+            child: Row(
+              children: [
+                const Icon(Icons.verified_user, color: Color(0xFF3D3D7B)),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    _localizations.verificationDocuments,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF121A2C),
                     ),
                   ),
-                  _verificationStatusTag(),
-                  const SizedBox(width: 8),
-                  Icon(
-                    _verificationExpanded ? Icons.expand_less : Icons.expand_more,
-                    color: Colors.grey.shade600,
-                  ),
-                ],
-              ),
+                ),
+                _verificationStatusTag(),
+              ],
             ),
           ),
-          if (_verificationExpanded)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                   if ((_salonProfile?.verificationStatus ?? '') == 'rejected')
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12),
@@ -16512,7 +18225,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             ),
                             if (d.docFileUrl != null && d.docFileUrl!.isNotEmpty)
                               TextButton(
-                                onPressed: () => _openVerificationDocUrl(d.docFileUrl),
+                                onPressed: () => _openVerificationDocUrl(
+                                  d.docFileUrl,
+                                  docId: d.id.isNotEmpty ? d.id : null,
+                                ),
                                 child: Text(_currentLanguage == Language.hindi ? 'खोलें' : 'Open'),
                               ),
                           ],
@@ -16559,13 +18275,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
   // 5. MEDIA & PHOTOS
   Widget _buildMediaSection() {
     final images = (_salonProfile?.media ?? []).where((m) => m.isImage).toList();
-    final canAddMore = images.length < _maxSalonGalleryPhotos;
+    final videos = (_salonProfile?.media ?? []).where((m) => m.isVideo).toList();
+    final gallery = [...images, ...videos];
+    final canAddPhoto = images.length < _maxSalonGalleryPhotos;
 
     return Container(
       padding: AppResponsive.cardPaddingInsets(context),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppResponsive.ownerHomeCardBorder, width: 1.5),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.05),
@@ -16583,7 +18302,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
-                  _localizations.mediaPhotos,
+                  _localizations.ownerBusinessMediaLabel,
                   style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w600,
@@ -16603,13 +18322,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: ListView(
               scrollDirection: Axis.horizontal,
               children: [
-                for (final m in images)
+                for (final m in gallery)
                   Padding(
                     padding: const EdgeInsets.only(right: 10),
                     child: Material(
                       color: Colors.transparent,
                       child: InkWell(
-                        onTap: () => showJobtreeImagePreview(context, m.mediaUrl),
+                        onTap: () => _openSalonMediaItem(m),
                         borderRadius: BorderRadius.circular(10),
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(10),
@@ -16619,30 +18338,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             child: Stack(
                               fit: StackFit.expand,
                               children: [
-                                Image.network(
-                                  m.mediaUrl,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, __, ___) => ColoredBox(
-                                    color: Colors.grey.shade300,
-                                    child: Icon(Icons.broken_image_outlined, color: Colors.grey.shade600),
+                                if (m.isVideo)
+                                  ColoredBox(
+                                    color: Colors.grey.shade800,
+                                    child: const Icon(Icons.play_circle_outline, color: Colors.white, size: 40),
+                                  )
+                                else
+                                  Image.network(
+                                    m.mediaUrl,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) => ColoredBox(
+                                      color: Colors.grey.shade300,
+                                      child: Icon(Icons.broken_image_outlined, color: Colors.grey.shade600),
+                                    ),
                                   ),
-                                  loadingBuilder: (context, child, loadingProgress) {
-                                    if (loadingProgress == null) return child;
-                                    return Center(
-                                      child: SizedBox(
-                                        width: 24,
-                                        height: 24,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          value: loadingProgress.expectedTotalBytes != null
-                                              ? loadingProgress.cumulativeBytesLoaded /
-                                                  loadingProgress.expectedTotalBytes!
-                                              : null,
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
                                 if (m.isPrimary)
                                   Positioned(
                                     left: 6,
@@ -16659,6 +18368,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                       ),
                                     ),
                                   ),
+                                if (m.id.isNotEmpty)
+                                  Positioned(
+                                    right: 4,
+                                    top: 4,
+                                    child: Material(
+                                      color: Colors.black54,
+                                      shape: const CircleBorder(),
+                                      child: InkWell(
+                                        customBorder: const CircleBorder(),
+                                        onTap: () => _deleteSalonMedia(m.id),
+                                        child: const Padding(
+                                          padding: EdgeInsets.all(4),
+                                          child: Icon(Icons.close, size: 14, color: Colors.white),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
                               ],
                             ),
                           ),
@@ -16666,7 +18392,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                     ),
                   ),
-                if (canAddMore)
+                if (canAddPhoto)
                   InkWell(
                     onTap: _uploadingExtraPhoto ? null : _addSalonPhotoFromGallery,
                     borderRadius: BorderRadius.circular(10),
@@ -16683,20 +18409,48 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           : Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Icon(Icons.add_photo_alternate_outlined, size: 32, color: Colors.grey.shade700),
+                                Icon(Icons.add_photo_alternate_outlined, size: 28, color: Colors.grey.shade700),
                                 const SizedBox(height: 4),
                                 Padding(
                                   padding: const EdgeInsets.symmetric(horizontal: 4),
                                   child: Text(
                                     _localizations.addPhoto,
                                     textAlign: TextAlign.center,
-                                    style: TextStyle(fontSize: 11, color: Colors.grey.shade700, fontWeight: FontWeight.w500),
+                                    style: TextStyle(fontSize: 10, color: Colors.grey.shade700, fontWeight: FontWeight.w500),
                                   ),
                                 ),
                               ],
                             ),
                     ),
                   ),
+                InkWell(
+                  onTap: _uploadingExtraPhoto ? null : _addSalonVideoFromPicker,
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    width: 100,
+                    height: 100,
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade200,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: Colors.grey.shade400),
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.videocam_outlined, size: 28, color: Colors.grey.shade700),
+                        const SizedBox(height: 4),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: Text(
+                            _currentLanguage == Language.hindi ? 'वीडियो' : 'Video',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 10, color: Colors.grey.shade700, fontWeight: FontWeight.w500),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
@@ -16711,6 +18465,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppResponsive.ownerHomeCardBorder, width: 1.5),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.05),

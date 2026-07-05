@@ -263,6 +263,23 @@ router.delete(
 );
 
 /**
+ * @route   DELETE /api/salon/verification-docs/:id
+ * @desc    Delete a submitted verification document
+ * @access  Protected
+ */
+router.delete(
+  '/verification-docs/:id',
+  validateUUID('id'),
+  asyncHandler(async (req, res) => {
+    await salonService.deleteVerificationDocument(req.salonId, req.params.id);
+    res.status(200).json({
+      success: true,
+      message: 'Document deleted successfully',
+    });
+  })
+);
+
+/**
  * @route   GET /api/salon/completion
  * @desc    Get profile completion status with upsell stage
  * @access  Protected

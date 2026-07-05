@@ -123,7 +123,40 @@ class JobTaxonomyCatalog {
     return null;
   }
 
-  String categoryLabel(String? id, bool hindi) => categoryById(id)?.labelFor(hindi) ?? (id ?? '');
+  /// Pre-taxonomy role ids still stored on jobs and seeker profiles.
+  static const Map<String, (String en, String hi)> legacyRoleLabels = {
+    'hair_stylist': ('Hair Stylist', 'हेयर स्टाइलिस्ट'),
+    'beautician': ('Beautician', 'ब्यूटीशियन'),
+    'makeup_artist': ('Makeup Artist', 'मेकअप आर्टिस्ट'),
+    'massage_therapist': ('Massage Therapist', 'मसाज थेरेपिस्ट'),
+    'receptionist': ('Receptionist', 'रिसेप्शनिस्ट'),
+    'helper': ('Helper', 'हेल्पर'),
+    'manager': ('Manager', 'मैनेजर'),
+    'other': ('Salon Staff', 'सैलून स्टाफ'),
+  };
+
+  static String? legacyCategoryLabel(String? id, bool hindi) {
+    if (id == null || id.isEmpty) return null;
+    final pair = legacyRoleLabels[id];
+    if (pair == null) return null;
+    return hindi ? pair.$2 : pair.$1;
+  }
+
+  String categoryLabel(String? id, bool hindi) {
+    if (id == null || id.isEmpty) return '';
+    final cat = categoryById(id);
+    if (cat != null) return cat.labelFor(hindi);
+    final legacy = legacyCategoryLabel(id, hindi);
+    if (legacy != null) return legacy;
+    return toTitleCase(id.replaceAll('_', ' '));
+  }
+
+  /// Legacy roles for job-type filters (old DB values not in taxonomy JSON).
+  List<({String id, String labelEn, String labelHi})> legacyFilterCategories() {
+    return legacyRoleLabels.entries
+        .map((e) => (id: e.key, labelEn: e.value.$1, labelHi: e.value.$2))
+        .toList();
+  }
 
   /// Dominant taxonomy category from `category/subId` compounds in [skills].
   static String? categoryIdFromSkills(Iterable<String> skills) {
@@ -174,6 +207,8 @@ class JobTaxonomyCatalog {
     final id = effectiveCategoryId(jobRole: jobRole, skills: skills);
     final cat = categoryById(id);
     if (cat != null) return cat.labelFor(hindi);
+    final builtInLegacy = legacyCategoryLabel(id, hindi);
+    if (builtInLegacy != null) return builtInLegacy;
     if (legacyRoleLabels != null) {
       final localized = legacyRoleLabels[id];
       if (localized != null) return localized;

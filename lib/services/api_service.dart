@@ -584,6 +584,11 @@ class ApiService {
     return delete('/salon/media/$mediaId', requireAuth: true);
   }
 
+  /// Delete verification document
+  Future<ApiResponse> deleteSalonVerificationDocument(String docId) async {
+    return delete('/salon/verification-docs/$docId', requireAuth: true);
+  }
+
   // ============== JOB ENDPOINTS ==============
 
   /// Create a new job posting
@@ -1149,9 +1154,27 @@ class ApiService {
     }
   }
 
-  /// Apply to a job
-  Future<ApiResponse> applyToJob(String jobId) async {
-    return post('/seeker/apply', body: {'jobId': jobId}, requireAuth: true);
+  /// Apply to a job — returns application payload when successful.
+  Future<ApiResponse<Map<String, dynamic>>> applyToJob(String jobId) async {
+    try {
+      final headers = await _getHeaders(requireAuth: true);
+      final uri = Uri.parse('${ApiConfig.baseUrl}/seeker/apply');
+      final httpResponse = await http
+          .post(uri, headers: headers, body: json.encode({'jobId': jobId}))
+          .timeout(ApiConfig.connectionTimeout);
+      final responseBody = json.decode(httpResponse.body) as Map<String, dynamic>;
+      if (httpResponse.statusCode >= 200 && httpResponse.statusCode < 300) {
+        final app = responseBody['application'];
+        return ApiResponse(
+          success: true,
+          data: app is Map ? Map<String, dynamic>.from(app) : null,
+          message: responseBody['message']?.toString(),
+        );
+      }
+      return ApiResponse.error(responseBody['message']?.toString() ?? 'Failed to apply');
+    } catch (e) {
+      return ApiResponse.error('Something went wrong: ${e.toString()}');
+    }
   }
 
   /// Get seeker's applications
@@ -1498,6 +1521,7 @@ class SalonMediaItem {
   }
 
   bool get isImage => mediaType == 'photo' || mediaType == 'logo';
+  bool get isVideo => mediaType == 'video';
 }
 
 /// KYC / business document row from `GET /salon/me` → `verificationDocs`.
@@ -2149,14 +2173,20 @@ class SeekerJobItem {
   final String workType;
   final String experience;
   final String? salonName;
+  final String? salonPhone;
   final String? description;
   final String status;
   final bool hasApplied;
   final DateTime createdAt;
   /// Public salon / workspace photos (from `GET /seeker/jobs`).
   final List<String> salonPhotoUrls;
-  /// `verified` when admin approved salon KYC (from `GET /seeker/jobs`).
   final String salonVerificationStatus;
+  final List<String> skills;
+  final String? shiftType;
+  final List<String> weeklyOff;
+  final List<String> facilities;
+  final int? numberOfStaff;
+  final String? accommodation;
 
   SeekerJobItem({
     required this.id,
@@ -2168,12 +2198,19 @@ class SeekerJobItem {
     required this.workType,
     required this.experience,
     this.salonName,
+    this.salonPhone,
     this.description,
     this.status = 'active',
     this.hasApplied = false,
     required this.createdAt,
     this.salonPhotoUrls = const [],
     this.salonVerificationStatus = 'unverified',
+    this.skills = const [],
+    this.shiftType,
+    this.weeklyOff = const [],
+    this.facilities = const [],
+    this.numberOfStaff,
+    this.accommodation,
   });
 
   bool get isSalonVerified => salonVerificationStatus == 'verified';
@@ -2209,6 +2246,7 @@ class SeekerJobItem {
       workType: json['workType'] ?? json['work_type'] ?? 'full_time',
       experience: json['experience'] ?? 'fresher_ok',
       salonName: json['salonName'] ?? json['salon_name'],
+      salonPhone: json['salonPhone']?.toString() ?? json['salon_phone']?.toString(),
       description: json['description'],
       status: json['status'] ?? 'active',
       hasApplied: json['hasApplied'] ?? false,
@@ -2218,7 +2256,26 @@ class SeekerJobItem {
       salonPhotoUrls: photos,
       salonVerificationStatus:
           json['salonVerificationStatus']?.toString() ?? json['salon_verification_status']?.toString() ?? 'unverified',
+      skills: _parseStringList(json['skills']),
+      shiftType: json['shiftType']?.toString() ?? json['shift_type']?.toString(),
+      weeklyOff: _parseStringList(json['weeklyOff'] ?? json['weekly_off']),
+      facilities: _parseStringList(json['facilities']),
+      numberOfStaff: json['numberOfStaff'] is num
+          ? (json['numberOfStaff'] as num).toInt()
+          : (json['number_of_staff'] is num ? (json['number_of_staff'] as num).toInt() : null),
+      accommodation: json['accommodation']?.toString(),
     );
+  }
+
+  static List<String> _parseStringList(dynamic raw) {
+    if (raw is List) return raw.map((e) => e.toString()).where((s) => s.isNotEmpty).toList();
+    if (raw is String && raw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) return decoded.map((e) => e.toString()).toList();
+      } catch (_) {}
+    }
+    return const [];
   }
 }
 

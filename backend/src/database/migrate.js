@@ -742,6 +742,132 @@ const migrations = [
       ALTER TABLE seeker_profiles ALTER COLUMN preferred_role TYPE VARCHAR(100);
     `,
   },
+  {
+    name: 'refresh_expired_active_job_listings',
+    sql: `
+      UPDATE jobs
+      SET expires_at = CURRENT_TIMESTAMP + INTERVAL '90 days'
+      WHERE status = 'active' AND expires_at <= CURRENT_TIMESTAMP;
+      ALTER TABLE jobs ALTER COLUMN expires_at SET DEFAULT (CURRENT_TIMESTAMP + INTERVAL '90 days');
+    `,
+  },
+  {
+    name: 'migrate_hair_stylist_seeker_profiles_to_taxonomy_roles',
+    sql: `
+      UPDATE seeker_profiles sp
+      SET
+        preferred_role = sub.new_role,
+        skills = '[]'::jsonb,
+        updated_at = CURRENT_TIMESTAMP
+      FROM (
+        SELECT
+          id,
+          (ARRAY[
+            'unisex_hairstylist', 'ladies_hairstylist', 'gents_hairstylist', 'hair_colourist',
+            'beautician', 'makeup_artist', 'bridal_makeup_artist', 'nail_artist', 'mehandi_artist',
+            'tattoo_artist', 'hair_ritual_expert', 'sfx_artist', 'celebrity_hairstylist',
+            'aromatherapy_specialist', 'wellness_consultant', 'dermat_clinic_assistant',
+            'hair_patch_artist', 'aesthetician', 'manicurist_pedicurist', 'freelance_makeup_artist',
+            'freelance_hairstylist', 'freelance_nail_artist', 'salon_helper_housekeeping', 'sweeper',
+            'shampoo_boy', 'pantry_boy', 'front_desk_receptionist', 'salon_manager',
+            'assistant_salon_manager', 'salon_supervisor', 'guest_relations_executive',
+            'cashier_billing_executive', 'sales_executive', 'academy_head', 'academy_manager',
+            'academy_assistant_manager', 'academy_supervisor', 'academy_executive', 'creative_head',
+            'creative_director', 'education_director', 'technical_director_hair', 'beauty_technician',
+            'colour_technician', 'nail_technician', 'lash_technician', 'laser_technician',
+            'chemical_peel_technician', 'beauty_therapist', 'skin_clinic_therapist', 'hair_spa_therapist',
+            'body_spa_therapist', 'reflexology_therapist', 'beauty_educator', 'makeup_educator',
+            'nail_educator', 'hair_educator', 'skin_educator', 'lash_brow_educator', 'makeup_trainer',
+            'nail_trainer', 'body_spa_trainer'
+          ])[1 + floor(random() * 62)::int] AS new_role
+        FROM seeker_profiles
+        WHERE preferred_role = 'hair_stylist'
+      ) AS sub
+      WHERE sp.id = sub.id;
+    `,
+  },
+  {
+    name: 'migrate_legacy_job_roles_to_taxonomy',
+    sql: `
+      UPDATE jobs
+      SET
+        job_role = 'front_desk_receptionist',
+        other_category = NULL,
+        custom_role_name = NULL,
+        skills = '[]'::jsonb,
+        updated_at = CURRENT_TIMESTAMP
+      WHERE job_role = 'receptionist';
+
+      UPDATE jobs
+      SET
+        job_role = 'body_spa_therapist',
+        other_category = NULL,
+        custom_role_name = NULL,
+        skills = '[]'::jsonb,
+        updated_at = CURRENT_TIMESTAMP
+      WHERE job_role = 'massage_therapist';
+
+      UPDATE jobs
+      SET
+        job_role = 'salon_helper_housekeeping',
+        other_category = NULL,
+        custom_role_name = NULL,
+        skills = '[]'::jsonb,
+        updated_at = CURRENT_TIMESTAMP
+      WHERE job_role = 'helper';
+
+      UPDATE jobs
+      SET
+        job_role = 'salon_manager',
+        other_category = NULL,
+        custom_role_name = NULL,
+        skills = '[]'::jsonb,
+        updated_at = CURRENT_TIMESTAMP
+      WHERE job_role = 'manager';
+
+      UPDATE jobs
+      SET
+        job_role = 'salon_manager',
+        other_category = NULL,
+        custom_role_name = NULL,
+        skills = '[]'::jsonb,
+        updated_at = CURRENT_TIMESTAMP
+      WHERE job_role = 'other' AND other_category = 'management';
+
+      UPDATE jobs j
+      SET
+        job_role = sub.new_role,
+        other_category = NULL,
+        custom_role_name = NULL,
+        skills = '[]'::jsonb,
+        updated_at = CURRENT_TIMESTAMP
+      FROM (
+        SELECT
+          id,
+          (ARRAY[
+            'unisex_hairstylist', 'ladies_hairstylist', 'gents_hairstylist', 'hair_colourist',
+            'beautician', 'makeup_artist', 'bridal_makeup_artist', 'nail_artist', 'mehandi_artist',
+            'tattoo_artist', 'hair_ritual_expert', 'sfx_artist', 'celebrity_hairstylist',
+            'aromatherapy_specialist', 'wellness_consultant', 'dermat_clinic_assistant',
+            'hair_patch_artist', 'aesthetician', 'manicurist_pedicurist', 'freelance_makeup_artist',
+            'freelance_hairstylist', 'freelance_nail_artist', 'salon_helper_housekeeping', 'sweeper',
+            'shampoo_boy', 'pantry_boy', 'front_desk_receptionist', 'salon_manager',
+            'assistant_salon_manager', 'salon_supervisor', 'guest_relations_executive',
+            'cashier_billing_executive', 'sales_executive', 'academy_head', 'academy_manager',
+            'academy_assistant_manager', 'academy_supervisor', 'academy_executive', 'creative_head',
+            'creative_director', 'education_director', 'technical_director_hair', 'beauty_technician',
+            'colour_technician', 'nail_technician', 'lash_technician', 'laser_technician',
+            'chemical_peel_technician', 'beauty_therapist', 'skin_clinic_therapist', 'hair_spa_therapist',
+            'body_spa_therapist', 'reflexology_therapist', 'beauty_educator', 'makeup_educator',
+            'nail_educator', 'hair_educator', 'skin_educator', 'lash_brow_educator', 'makeup_trainer',
+            'nail_trainer', 'body_spa_trainer'
+          ])[1 + floor(random() * 62)::int] AS new_role
+        FROM jobs
+        WHERE job_role IN ('hair_stylist', 'other')
+      ) AS sub
+      WHERE j.id = sub.id;
+    `,
+  },
 ];
 
 /**

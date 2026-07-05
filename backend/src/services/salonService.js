@@ -531,6 +531,21 @@ class SalonService {
   }
 
   /**
+   * Delete a verification document owned by the salon.
+   */
+  async deleteVerificationDocument(salonId, docId) {
+    const result = await db.query(
+      `DELETE FROM salon_verification_docs WHERE id = $1 AND salon_id = $2 RETURNING id`,
+      [docId, salonId]
+    );
+    if (result.rows.length === 0) {
+      const err = new Error('Document not found');
+      err.statusCode = 404;
+      throw err;
+    }
+  }
+
+  /**
    * Admin: set salon verification outcome and sync pending document rows.
    */
   async applyAdminSalonVerificationDecision(salonId, status, rejectionReason = null) {

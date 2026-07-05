@@ -2,11 +2,27 @@ import db from '../database/connection.js';
 import logger from '../utils/logger.js';
 import s3Service from './s3Service.js';
 
+const LISTING_ACTIVE_DAYS = 90;
+
 /**
  * Job Service
  * Handles all job-related business logic
  */
 class JobService {
+  _isVisibleToSeekers(row) {
+    if (!row || row.status !== 'active') return false;
+    if (!row.expires_at) return true;
+    return new Date(row.expires_at) > new Date();
+  }
+
+  async _renewListingExpiry(jobId) {
+    await db.query(
+      `UPDATE jobs SET expires_at = CURRENT_TIMESTAMP + INTERVAL '${LISTING_ACTIVE_DAYS} days'
+       WHERE id = $1 AND status = 'active'`,
+      [jobId]
+    );
+  }
+
   _normalizeShiftType(shiftType) {
     const shiftMap = {
       full_day: 'flexible',
@@ -52,8 +68,9 @@ class JobService {
           location, number_of_staff, salary_min, salary_max,
           work_type, experience, accommodation, preferred_gender,
           shift_type, weekly_off, facilities, description,
-          status, completion_percent
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, 'active', 40)
+          status, completion_percent, expires_at
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, 'active', 40,
+          CURRENT_TIMESTAMP + INTERVAL '${LISTING_ACTIVE_DAYS} days')
         RETURNING *`,
         [
           salonId,
@@ -212,7 +229,7 @@ class JobService {
 
     try {
       let query = `
-        SELECT j.*, s.salon_name, s.owner_name, s.city as salon_city, s.verification_status as salon_verification_status
+        SELECT j.*, s.salon_name, s.owner_name, s.city as salon_city, s.phone_number as salon_phone, s.verification_status as salon_verification_status
         FROM jobs j
         LEFT JOIN salons s ON j.salon_id = s.id
         WHERE j.status = 'active'
@@ -298,6 +315,7 @@ class JobService {
           ...this._formatJob(row),
           salonName: row.salon_name,
           ownerName: row.owner_name,
+          salonPhone: row.salon_phone || null,
           salonVerificationStatus: row.salon_verification_status || 'unverified',
           salonPhotoUrls: photosBySalon.get(row.salon_id) || [],
         })),
@@ -390,10 +408,39 @@ class JobService {
         updatedJob.completion_percent = completion;
       }
 
+      if (updatedJob.status === 'active') {
+        await this._renewListingExpiry(jobId);
+        const refreshed = await db.query('SELECT * FROM jobs WHERE id = $1', [jobId]);
+        if (refreshed.rows[0]) {
+          Object.assign(updatedJob, refreshed.rows[0]);
+        }
+      }
+
       logger.info(`Job updated: ${jobId} - Completion: ${completion}%`);
       return { success: true, job: this._formatJob(updatedJob) };
     } catch (error) {
       logger.error('Update job error:', error.message);
+      throw error;
+    }
+  }
+
+  /**
+   * Extend listing visibility for seekers (active jobs only).
+   */
+  async renewJobListing(jobId, salonId) {
+    try {
+      const result = await db.query(
+        `UPDATE jobs SET expires_at = CURRENT_TIMESTAMP + INTERVAL '${LISTING_ACTIVE_DAYS} days', updated_at = NOW()
+         WHERE id = $1 AND salon_id = $2 AND status = 'active'
+         RETURNING *`,
+        [jobId, salonId]
+      );
+      if (result.rows.length === 0) {
+        return { success: false, message: 'Job not found, not active, or access denied' };
+      }
+      return { success: true, job: this._formatJob(result.rows[0]) };
+    } catch (error) {
+      logger.error('Renew job listing error:', error.message);
       throw error;
     }
   }
@@ -637,6 +684,7 @@ class JobService {
       completionPercent: row.completion_percent,
       vacancyCount: row.vacancy_count || row.number_of_staff || 1,
       expiresAt: row.expires_at,
+      visibleToSeekers: this._isVisibleToSeekers(row),
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };

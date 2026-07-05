@@ -82,7 +82,7 @@ class ApplicationService {
     const result = await db.query(
       `SELECT a.*, j.job_role, j.custom_role_name, j.location, j.salary_min, j.salary_max,
               j.work_type, j.experience, j.status as job_status,
-              s.salon_name
+              s.salon_name, s.phone_number AS salon_phone
        FROM applications a
        JOIN jobs j ON a.job_id = j.id
        LEFT JOIN salons s ON j.salon_id = s.id
@@ -118,6 +118,7 @@ class ApplicationService {
           experience: row.experience,
           jobStatus: row.job_status,
           salonName: row.salon_name,
+          salonPhone: row.salon_phone || null,
         },
       })),
       total: parseInt(countResult.rows[0].count),

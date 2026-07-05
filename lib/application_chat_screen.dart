@@ -8,6 +8,8 @@ import 'services/api_service.dart';
 import 'services/auth_service.dart';
 import 'app_responsive.dart';
 
+import '../theme/jobtree_theme.dart';
+
 /// In-app chat for one job application (salon owner ↔ seeker). Uses REST history + WebSocket `/ws/chat`.
 class ApplicationChatScreen extends StatefulWidget {
   final String applicationId;
@@ -183,21 +185,14 @@ class _ApplicationChatScreenState extends State<ApplicationChatScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.grey.shade100,
+      backgroundColor: JobtreeColors.surface,
       appBar: AppBar(
-        backgroundColor: Colors.white,
         elevation: 0,
         title: Text(
           widget.title,
-          style: const TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
-            color: Color(0xFF121A2C),
-          ),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
-        iconTheme: const IconThemeData(color: Color(0xFF121A2C)),
       ),
       body: Column(
         children: [

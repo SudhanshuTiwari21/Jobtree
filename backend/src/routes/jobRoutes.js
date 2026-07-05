@@ -190,6 +190,31 @@ router.get(
 );
 
 /**
+ * @route   POST /api/jobs/:id/renew-listing
+ * @desc    Extend job listing visibility for seekers (90 days)
+ * @access  Protected (Salon owner)
+ */
+router.post(
+  '/:id/renew-listing',
+  authenticate,
+  param('id').isUUID().withMessage('Invalid job ID'),
+  handleValidationErrors,
+  asyncHandler(async (req, res) => {
+    const { id } = req.params;
+    const salonId = req.salonId;
+    const result = await jobService.renewJobListing(id, salonId);
+    if (!result.success) {
+      return res.status(404).json(result);
+    }
+    res.json({
+      success: true,
+      message: 'Job listing renewed for seekers',
+      job: result.job,
+    });
+  })
+);
+
+/**
  * @route   PATCH /api/jobs/:id
  * @desc    Update a job posting
  * @access  Protected (Salon owner)

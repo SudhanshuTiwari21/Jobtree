@@ -88,9 +88,9 @@ class AppResponsive {
   /// Bottom nav label size on very narrow screens.
   static double bottomNavLabelFontSize(BuildContext context) {
     final w = MediaQuery.sizeOf(context).width;
-    if (w < 340) return 8;
-    if (w < 380) return 9;
-    return 10;
+    if (w < 340) return 9;
+    if (w < 380) return 10;
+    return 11;
   }
 
   /// Horizontal padding for full-screen forms (job post, edit profile, etc.).

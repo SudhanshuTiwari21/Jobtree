@@ -117,7 +117,8 @@ class OwnerApplicationService {
         sp.profile_photo_url,
         sp.gender,
         sp.preferred_role,
-        sp.phone_number
+        sp.phone_number,
+        sp.skills
       FROM applications a
       JOIN seeker_profiles sp ON a.seeker_id = sp.id
       WHERE a.job_id = $1
@@ -203,6 +204,12 @@ class OwnerApplicationService {
   }
 
   _mapCandidateRow(row) {
+    let skills = [];
+    try {
+      skills = typeof row.skills === 'string' ? JSON.parse(row.skills) : (row.skills || []);
+    } catch {
+      skills = [];
+    }
     return {
       applicationId: row.application_id,
       status: row.status,
@@ -229,6 +236,7 @@ class OwnerApplicationService {
         gender: row.gender || '',
         preferredRole: row.preferred_role || '',
         phoneNumber: row.phone_number || '',
+        skills,
       },
     };
   }
@@ -260,7 +268,8 @@ class OwnerApplicationService {
         sp.profile_photo_url,
         sp.gender,
         sp.preferred_role,
-        sp.phone_number
+        sp.phone_number,
+        sp.skills
       FROM applications a
       JOIN jobs j ON a.job_id = j.id
       JOIN seeker_profiles sp ON a.seeker_id = sp.id
