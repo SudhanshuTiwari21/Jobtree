@@ -329,6 +329,171 @@ class JobService {
   }
 
   /**
+   * Personalized job feed for a seeker's home tab.
+   *
+   * Scores a broad pool of active jobs against the seeker's profile:
+   *  - preferred role match
+   *  - skill overlap
+   *  - location: exact city > preferred/nearby city > shared area token
+   *  - salary range fit
+   *  - experience fit
+   *  - recency, verified salon, featured
+   *
+   * This expands reach beyond the seeker's exact current city (nearby /
+   * preferred cities still surface) while ranking the most relevant first.
+   */
+  async getRecommendedJobs(seeker = {}, prefs = {}, options = {}) {
+    const { limit = 20, offset = 0 } = options;
+    const poolLimit = 300;
+
+    try {
+      const result = await db.query(
+        `SELECT j.*, s.salon_name, s.owner_name, s.city as salon_city,
+                s.phone_number as salon_phone, s.verification_status as salon_verification_status
+         FROM jobs j
+         LEFT JOIN salons s ON j.salon_id = s.id
+         WHERE j.status = 'active' AND j.expires_at > NOW()
+         ORDER BY j.is_featured DESC, j.created_at DESC
+         LIMIT $1`,
+        [poolLimit]
+      );
+      const rows = result.rows;
+
+      // ---- Seeker signals ----
+      const seekerCity = (seeker.city || '').trim().toLowerCase();
+      const preferredRole = (seeker.preferred_role || '').trim();
+      let seekerSkills = [];
+      try {
+        seekerSkills = typeof seeker.skills === 'string' ? JSON.parse(seeker.skills) : (seeker.skills || []);
+      } catch { seekerSkills = []; }
+      const seekerSkillSet = new Set((seekerSkills || []).map((s) => String(s).toLowerCase()));
+      const expSalary = seeker.expected_salary != null ? parseFloat(seeker.expected_salary) : null;
+      const expSalaryMax = seeker.expected_salary_max != null ? parseFloat(seeker.expected_salary_max) : null;
+      const experienceYears = seeker.experience_years != null ? Number(seeker.experience_years) : null;
+
+      let preferredCities = [];
+      try {
+        const raw = prefs.preferred_cities;
+        preferredCities = Array.isArray(raw) ? raw : (typeof raw === 'string' ? JSON.parse(raw) : []);
+      } catch { preferredCities = []; }
+      const preferredCitySet = new Set(
+        (preferredCities || []).map((c) => String(c).trim().toLowerCase()).filter(Boolean)
+      );
+
+      const now = Date.now();
+      const cityTokens = new Set(seekerCity.split(/[^a-z]+/).filter(Boolean));
+
+      const scored = rows.map((row) => {
+        let score = 0;
+        const jobCity = (row.location || '').trim().toLowerCase();
+        const jobRole = (row.job_role || '').trim();
+
+        if (preferredRole && jobRole && preferredRole === jobRole) score += 40;
+
+        let jobSkills = [];
+        try {
+          jobSkills = typeof row.skills === 'string' ? JSON.parse(row.skills) : (row.skills || []);
+        } catch { jobSkills = []; }
+        if (seekerSkillSet.size > 0 && jobSkills.length > 0) {
+          let overlap = 0;
+          for (const sk of jobSkills) {
+            if (seekerSkillSet.has(String(sk).toLowerCase())) overlap++;
+          }
+          score += Math.min(30, overlap * 10);
+        }
+
+        // Location: exact > preferred/nearby > shared area token
+        let locScore = 0;
+        if (jobCity) {
+          if (seekerCity && jobCity === seekerCity) locScore = 25;
+          else if (preferredCitySet.has(jobCity)) locScore = 16;
+          else if (cityTokens.size > 0) {
+            const shared = jobCity.split(/[^a-z]+/).filter((t) => t && cityTokens.has(t)).length;
+            if (shared > 0) locScore = 8;
+          }
+        }
+        score += locScore;
+
+        // Salary fit
+        const jMin = parseFloat(row.salary_min) || 0;
+        const jMax = parseFloat(row.salary_max) || 0;
+        if (expSalary != null || expSalaryMax != null) {
+          const lo = expSalary != null ? expSalary : 0;
+          const hi = expSalaryMax != null ? expSalaryMax : Number.MAX_SAFE_INTEGER;
+          if (jMax >= lo && jMin <= hi) score += 10;
+          else if (jMax >= lo * 0.8) score += 4;
+        }
+
+        if (experienceYears != null) {
+          const jexp = (row.experience || '').toLowerCase();
+          if (jexp.includes('fresher') || experienceYears >= 1) score += 6;
+        }
+
+        const created = row.created_at ? new Date(row.created_at).getTime() : now;
+        const ageDays = Math.max(0, (now - created) / (1000 * 60 * 60 * 24));
+        score += Math.max(0, 10 - Math.min(10, ageDays / 3));
+
+        if (row.salon_verification_status === 'verified') score += 5;
+        if (row.is_featured) score += 5;
+
+        return { row, score };
+      });
+
+      scored.sort((a, b) => b.score - a.score);
+
+      const total = scored.length;
+      const pageRows = scored.slice(offset, offset + limit).map((x) => x.row);
+
+      // Presign salon photos for the returned page only
+      const salonIds = [...new Set(pageRows.map((r) => r.salon_id).filter(Boolean))];
+      const photosBySalon = new Map();
+      const maxPhotosPerSalon = 12;
+      if (salonIds.length > 0) {
+        const mediaRes = await db.query(
+          `SELECT salon_id, media_url, is_primary, display_order
+           FROM salon_media
+           WHERE salon_id = ANY($1::uuid[]) AND media_type IN ('photo', 'logo')
+           ORDER BY salon_id, is_primary DESC, display_order ASC NULLS LAST`,
+          [salonIds]
+        );
+        for (const m of mediaRes.rows) {
+          const sid = m.salon_id;
+          if (!photosBySalon.has(sid)) photosBySalon.set(sid, []);
+          const arr = photosBySalon.get(sid);
+          if (arr.length < maxPhotosPerSalon && m.media_url) arr.push(m.media_url);
+        }
+        for (const [sid, urls] of photosBySalon.entries()) {
+          photosBySalon.set(sid, await s3Service.presignGetUrls(urls));
+        }
+      }
+
+      return {
+        success: true,
+        jobs: pageRows.map((row) => ({
+          ...this._formatJob(row),
+          salonName: row.salon_name,
+          ownerName: row.owner_name,
+          salonPhone: row.salon_phone || null,
+          salonVerificationStatus: row.salon_verification_status || 'unverified',
+          salonPhotoUrls: photosBySalon.get(row.salon_id) || [],
+        })),
+        total,
+        limit,
+        offset,
+      };
+    } catch (error) {
+      logger.error('Recommended jobs error:', error.message);
+      // Fallback to plain search on the seeker's city/role
+      return this.searchJobs({
+        location: seeker.city || null,
+        jobRole: seeker.preferred_role || null,
+        limit,
+        offset,
+      });
+    }
+  }
+
+  /**
    * Update job (partial update)
    */
   async updateJob(jobId, salonId, updates) {

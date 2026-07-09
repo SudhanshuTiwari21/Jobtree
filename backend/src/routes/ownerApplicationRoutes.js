@@ -59,6 +59,20 @@ router.get(
 );
 
 /**
+ * @route   GET /api/owner/seekers/:seekerId
+ * @desc    Single seeker public profile (for reels / explore deep-link)
+ */
+router.get(
+  '/seekers/:seekerId',
+  authenticate,
+  [param('seekerId').isUUID().withMessage('Invalid seeker ID'), handleValidationErrors],
+  asyncHandler(async (req, res) => {
+    const seeker = await seekerService.getPublicProfileForOwner(req.params.seekerId);
+    res.json({ success: true, seeker });
+  })
+);
+
+/**
  * @route   GET /api/owner/applications
  * @desc    All applicants across salon jobs (filter by job role / city)
  * @query   jobRole, location, status, limit, offset

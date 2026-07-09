@@ -10,6 +10,7 @@ import seekerRoutes from './seekerRoutes.js';
 import deviceRoutes from './deviceRoutes.js';
 import chatRoutes from './chatRoutes.js';
 import adminRoutes from './adminRoutes.js';
+import reelRoutes from './reelRoutes.js';
 import db from '../database/connection.js';
 
 const router = express.Router();
@@ -61,5 +62,6 @@ router.use('/seeker', seekerRoutes);
 router.use('/device', deviceRoutes);
 router.use('/chat', chatRoutes);
 router.use('/admin', adminRoutes);
+router.use('/reels', reelRoutes);
 
 export default router;

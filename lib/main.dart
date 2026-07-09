@@ -15,6 +15,10 @@ import 'package:image_picker/image_picker.dart';
 import 'firebase_options.dart';
 import 'app_responsive.dart';
 import 'application_chat_screen.dart';
+import 'reels/reels_feed_screen.dart';
+import 'reels/reel_models.dart';
+import 'reels/reels_api.dart';
+import 'reels/reel_author_profile_screen.dart';
 import 'services/api_service.dart';
 import 'services/auth_service.dart';
 import 'services/india_city_service.dart';
@@ -129,6 +133,33 @@ String jobtreeRoleDisplayLabel({
   if (role.isEmpty) return '—';
   return taxonomy?.categoryLabel(role, hindi) ??
       JobTaxonomyCatalog.toTitleCase(role.replaceAll('_', ' '));
+}
+
+/// Human-readable experience label from a raw experience code and optional years.
+/// Handles codes like `fresher`, `fresher_ok`, `experienced_1_plus`, `senior_3_plus`.
+String jobtreeExperienceLabel({
+  String? experience,
+  num? years,
+  required bool hindi,
+}) {
+  if (years != null && years > 0) {
+    return hindi ? '$years साल अनुभव' : '$years yrs experience';
+  }
+  final exp = (experience ?? '').trim().toLowerCase();
+  switch (exp) {
+    case 'fresher':
+    case 'fresher_ok':
+    case '':
+      return hindi ? 'फ्रेशर' : 'Fresher';
+    case 'experienced_1_plus':
+    case 'experienced':
+      return hindi ? 'अनुभवी (1+ वर्ष)' : 'Experienced (1+ yr)';
+    case 'senior_3_plus':
+    case 'senior':
+      return hindi ? 'सीनियर (3+ वर्ष)' : 'Senior (3+ yrs)';
+    default:
+      return JobTaxonomyCatalog.toTitleCase(exp.replaceAll('_', ' '));
+  }
 }
 
 bool jobtreeIsVideoUrl(String url) {
@@ -584,21 +615,17 @@ class _SplashScreenState extends State<SplashScreen>
                         ),
                         const SizedBox(height: 12),
                         Text(
-                          'Jobtree',
+                          'Search  •  Apply  •  Grow',
                           style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w500,
-                            color: JobtreeColors.textSecondary.withValues(alpha: 0.8),
-                            letterSpacing: 0.5,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: JobtreeColors.textSecondary.withValues(alpha: 0.85),
+                            letterSpacing: 0.6,
                           ),
                         )
-                            .animate(onPlay: (c) => c.repeat(reverse: true))
-                            .fadeIn(duration: 600.ms)
-                            .then()
-                            .shimmer(
-                              duration: 1800.ms,
-                              color: JobtreeColors.primary.withValues(alpha: 0.25),
-                            ),
+                            .animate()
+                            .fadeIn(duration: 700.ms, curve: Curves.easeOut)
+                            .slideY(begin: 0.3, end: 0, duration: 700.ms, curve: Curves.easeOutCubic),
                       ],
                     ),
                   ),
@@ -1312,11 +1339,12 @@ class AppLocalizations {
   String get completeNow =>
       language == Language.hindi ? 'प्रोफ़ाइल विवरण जोड़ें' : 'Add profile details';
   String get home => language == Language.hindi ? 'होम' : 'Home';
-  String get candidates => language == Language.hindi ? 'सभी कैंडिडेट देखें' : 'See all candidates';
+  String get reelsTab => language == Language.hindi ? 'रील्स' : 'Reels';
+  String get candidates => language == Language.hindi ? 'कैंडिडेट एक्सप्लोर करें' : 'Explore candidates';
   String get ownerApplicantsTab =>
-      language == Language.hindi ? 'सभी कैंडिडेट देखें' : 'See all candidates';
+      language == Language.hindi ? 'कैंडिडेट एक्सप्लोर करें' : 'Explore candidates';
   String get allApplicantsTitle =>
-      language == Language.hindi ? 'सभी कैंडिडेट देखें' : 'See all candidates';
+      language == Language.hindi ? 'कैंडिडेट एक्सप्लोर करें' : 'Explore candidates';
   String get filterApplicants => language == Language.hindi ? 'फ़िल्टर' : 'Filter';
   String get applicantFiltersTitle =>
       language == Language.hindi ? 'पसंदीदा जॉब टाइप व लोकेशन' : 'Preferred job type & location';
@@ -1615,9 +1643,9 @@ class AppLocalizations {
   String get seniorSeeker => language == Language.hindi ? 'सीनियर (3+ वर्ष)' : 'Senior (3+ years)';
   String get seekerHome => language == Language.hindi ? 'होम' : 'Home';
   String get seekerApplications =>
-      language == Language.hindi ? 'कहाँ apply किया – देखें' : 'Where you applied – view';
+      language == Language.hindi ? 'आवेदन' : 'Applications';
   String get seekerApplicationsHeader =>
-      language == Language.hindi ? 'कहाँ apply किया' : 'Where you applied';
+      language == Language.hindi ? 'मेरे आवेदन' : 'My applications';
   String get seekerChatTab => language == Language.hindi ? 'चैट' : 'Chat';
   String get seekerProfileTab => language == Language.hindi ? 'मेरा प्रोफ़ाइल' : 'My profile';
   String get ownerBusinessMediaLabel => language == Language.hindi
@@ -5026,6 +5054,205 @@ class _SeekerCreateProfileScreenState extends State<SeekerCreateProfileScreen> {
   }
 }
 
+// ============== INSTAGRAM-STYLE SHARED WIDGETS ==============
+
+/// Gradient "story ring" avatar with initials, used across feed / profiles / chat.
+class IgAvatar extends StatelessWidget {
+  final String seed;
+  final double size;
+  final bool ring;
+  final String? imageUrl;
+
+  const IgAvatar({
+    super.key,
+    required this.seed,
+    this.size = 40,
+    this.ring = true,
+    this.imageUrl,
+  });
+
+  String get _initials {
+    final n = seed.trim();
+    if (n.isEmpty) return '?';
+    final words = n.split(RegExp(r'\s+'));
+    if (words.length == 1) return words.first.characters.take(1).toString().toUpperCase();
+    return (words[0].characters.take(1).toString() + words[1].characters.take(1).toString()).toUpperCase();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    Widget inner = Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: const BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: LinearGradient(
+          colors: [Color(0xFF6D6DC8), Color(0xFF3D3D7B)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+      ),
+      child: Text(
+        _initials,
+        style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: size * 0.38),
+      ),
+    );
+
+    if (imageUrl != null && imageUrl!.isNotEmpty) {
+      inner = ClipOval(
+        child: Image.network(
+          imageUrl!,
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => inner,
+        ),
+      );
+    }
+
+    if (!ring) return inner;
+    return Container(
+      padding: const EdgeInsets.all(2.5),
+      decoration: const BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: LinearGradient(
+          colors: [Color(0xFFF58529), Color(0xFFDD2A7B), Color(0xFF8134AF)],
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+        ),
+      ),
+      child: Container(
+        padding: const EdgeInsets.all(2),
+        decoration: const BoxDecoration(shape: BoxShape.circle, color: Colors.white),
+        child: inner,
+      ),
+    );
+  }
+}
+
+/// Swipeable photo carousel with page dots — the media area of a feed post.
+class IgPhotoCarousel extends StatefulWidget {
+  final List<String> photoUrls;
+  final double aspectRatio;
+  final Widget? placeholder;
+
+  const IgPhotoCarousel({
+    super.key,
+    required this.photoUrls,
+    this.aspectRatio = 4 / 3,
+    this.placeholder,
+  });
+
+  @override
+  State<IgPhotoCarousel> createState() => _IgPhotoCarouselState();
+}
+
+class _IgPhotoCarouselState extends State<IgPhotoCarousel> {
+  final PageController _controller = PageController();
+  int _page = 0;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.photoUrls.isEmpty) {
+      return AspectRatio(
+        aspectRatio: widget.aspectRatio,
+        child: widget.placeholder ??
+            Container(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [Color(0xFFEDE9FE), Color(0xFFF3F0FF)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+              ),
+              child: Icon(Icons.storefront_outlined, size: 48, color: Colors.grey.shade400),
+            ),
+      );
+    }
+    return AspectRatio(
+      aspectRatio: widget.aspectRatio,
+      child: Stack(
+        children: [
+          PageView.builder(
+            controller: _controller,
+            itemCount: widget.photoUrls.length,
+            onPageChanged: (i) => setState(() => _page = i),
+            itemBuilder: (context, i) {
+              final url = widget.photoUrls[i];
+              return GestureDetector(
+                onTap: () => showJobtreeImagePreview(context, url),
+                child: Image.network(
+                  url,
+                  fit: BoxFit.cover,
+                  width: double.infinity,
+                  errorBuilder: (_, __, ___) => ColoredBox(
+                    color: Colors.grey.shade200,
+                    child: Icon(Icons.image_not_supported_outlined, color: Colors.grey.shade400, size: 40),
+                  ),
+                  loadingBuilder: (ctx, child, prog) {
+                    if (prog == null) return child;
+                    return ColoredBox(
+                      color: Colors.grey.shade100,
+                      child: const Center(
+                        child: SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2)),
+                      ),
+                    );
+                  },
+                ),
+              );
+            },
+          ),
+          if (widget.photoUrls.length > 1)
+            Positioned(
+              top: 10,
+              right: 10,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: Colors.black.withOpacity(0.55),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  '${_page + 1}/${widget.photoUrls.length}',
+                  style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ),
+          if (widget.photoUrls.length > 1)
+            Positioned(
+              bottom: 10,
+              left: 0,
+              right: 0,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: List.generate(
+                  widget.photoUrls.length,
+                  (i) => AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    margin: const EdgeInsets.symmetric(horizontal: 2.5),
+                    width: i == _page ? 7 : 5,
+                    height: i == _page ? 7 : 5,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: i == _page ? Colors.white : Colors.white.withOpacity(0.5),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 // ============== SEEKER: BROWSE ALL JOBS ==============
 class SeekerBrowseAllJobsScreen extends StatefulWidget {
   final Language selectedLanguage;
@@ -5267,81 +5494,149 @@ class _SeekerBrowseAllJobsScreenState extends State<SeekerBrowseAllJobsScreen> {
   }
 
   Widget _buildJobCard(SeekerJobItem job, int index) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Material(
+    final hi = widget.selectedLanguage == Language.hindi;
+    final roleLabel = jobtreeRoleDisplayLabel(
+      jobRole: job.jobRole,
+      customRoleName: job.customRoleName,
+      taxonomy: _taxonomy,
+      hindi: hi,
+    );
+    final salon = job.salonName ?? roleLabel;
+    final verified = job.salonVerificationStatus == 'verified';
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: () => _openJobDetail(job, index),
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: AppResponsive.ownerHomeCardBorder, width: 1.5),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFEFEFF4)),
+        boxShadow: [
+          BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 12, offset: const Offset(0, 4)),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          InkWell(
+            onTap: () => _openJobDetail(job, index),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 8, 10),
+              child: Row(
+                children: [
+                  IgAvatar(seed: salon, size: 42),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                salon,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF121A2C)),
+                              ),
+                            ),
+                            if (verified)
+                              const Padding(
+                                padding: EdgeInsets.only(left: 4),
+                                child: Icon(Icons.verified, size: 15, color: Color(0xFF1565C0)),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        Row(
+                          children: [
+                            Icon(Icons.location_on, size: 12, color: Colors.grey.shade500),
+                            const SizedBox(width: 2),
+                            Flexible(
+                              child: Text(
+                                job.location,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  Text(job.postedAgo, style: TextStyle(fontSize: 11, color: Colors.grey.shade400)),
+                ],
+              ),
             ),
+          ),
+          IgPhotoCarousel(
+            photoUrls: job.salonPhotoUrls,
+            aspectRatio: 4 / 3,
+            placeholder: Container(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [Color(0xFF3D3D7B), Color(0xFF6D6DC8)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+              ),
+              alignment: Alignment.center,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Text(
+                  roleLabel,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        jobtreeRoleDisplayLabel(
-                          jobRole: job.jobRole,
-                          customRoleName: job.customRoleName,
-                          taxonomy: _taxonomy,
-                          hindi: widget.selectedLanguage == Language.hindi,
-                        ),
-                        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Color(0xFF121A2C)),
-                      ),
-                    ),
-                    Text(job.postedAgo, style: TextStyle(fontSize: 12, color: Colors.grey.shade500)),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    Icon(Icons.location_on_outlined, size: 16, color: Colors.grey.shade500),
-                    const SizedBox(width: 4),
-                    Expanded(child: Text(job.location, style: TextStyle(fontSize: 13, color: Colors.grey.shade600))),
-                  ],
-                ),
+                Text(roleLabel, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Color(0xFF121A2C))),
                 const SizedBox(height: 8),
-                Row(
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
                   children: [
                     _infoChip(Icons.currency_rupee, '${_formatSalary(job.salaryMin)} - ${_formatSalary(job.salaryMax)}'),
-                    const SizedBox(width: 8),
                     _infoChip(Icons.work_outline, job.experience == 'fresher_ok' ? _localizations.fresherSeeker : _localizations.experiencedSeeker),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    _jobActionBtn(
-                      label: job.hasApplied ? _localizations.seekerAppliedLabel : _localizations.seekerApplyBtn,
-                      icon: Icons.send_outlined,
-                      onPressed: job.hasApplied ? null : () => _applyToJob(job, index),
-                    ),
-                    const SizedBox(width: 8),
-                    _jobActionBtn(
-                      label: _localizations.seekerCallBtn,
-                      icon: Icons.phone_outlined,
-                      onPressed: () => _callJob(job),
-                    ),
-                    const SizedBox(width: 8),
-                    _jobActionBtn(
-                      label: _localizations.seekerChatBtn,
-                      icon: Icons.chat_bubble_outline,
-                      onPressed: () => _chatJob(job, index),
-                    ),
                   ],
                 ),
               ],
             ),
           ),
-        ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
+            child: Row(
+              children: [
+                _jobActionBtn(
+                  label: job.hasApplied ? _localizations.seekerAppliedLabel : _localizations.seekerApplyBtn,
+                  icon: Icons.send_outlined,
+                  onPressed: job.hasApplied ? null : () => _applyToJob(job, index),
+                ),
+                const SizedBox(width: 8),
+                _jobActionBtn(
+                  label: _localizations.seekerCallBtn,
+                  icon: Icons.phone_outlined,
+                  onPressed: () => _callJob(job),
+                ),
+                const SizedBox(width: 8),
+                _jobActionBtn(
+                  label: _localizations.seekerChatBtn,
+                  icon: Icons.chat_bubble_outline,
+                  onPressed: () => _chatJob(job, index),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -5457,7 +5752,8 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
   SeekerProfile? _seekerProfile;
   JobTaxonomyCatalog? _jobTaxonomy;
   bool _isLoading = true;
-  int _selectedTab = 0; // 0: Home, 1: Applications, 2: Chat, 3: Profile
+  int _selectedTab = 0; // 0: Home, 1: Applications, 2: Reels, 3: Chat, 4: Profile
+  String? _pendingFocusReelId;
   int _unreadNotificationCount = 0;
   DateTime? _lastBackPressedAt;
   StreamSubscription<PushDeepLink>? _deepLinkSub;
@@ -5493,6 +5789,28 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
     );
   }
 
+  /// Masked call: routes seeker → salon owner through the Twilio proxy number
+  /// so neither party sees the other's real phone number.
+  Future<void> _secureCallApplication(String applicationId) async {
+    final hi = _currentLanguage == Language.hindi;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(hi ? 'कॉल कनेक्ट हो रही है…' : 'Connecting your call…'),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+    final res = await _apiService.initiateSeekerSecureCall(applicationId);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(res.success
+            ? (hi ? 'आपके फ़ोन पर कॉल आएगी, कृपया उठाएँ' : 'Your phone will ring — please answer')
+            : (res.message ?? (hi ? 'कॉल शुरू नहीं हो सकी' : 'Could not start the call'))),
+        backgroundColor: res.success ? Colors.green : Colors.orange,
+      ),
+    );
+  }
+
   @override
   void dispose() {
     _deepLinkSub?.cancel();
@@ -5511,6 +5829,15 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
 
   void _handleSeekerDeepLink(PushDeepLink link) {
     if (!mounted) return;
+    if (link.path.startsWith('reels')) {
+      final segments = link.path.split('/').where((s) => s.isNotEmpty).toList();
+      final reelId = segments.length > 1 ? segments[1] : link.data['reelId'];
+      setState(() {
+        _selectedTab = 2;
+        if (reelId != null && reelId.isNotEmpty) _pendingFocusReelId = reelId;
+      });
+      return;
+    }
     if (link.path == 'applications' || link.path.startsWith('applications/')) {
       setState(() => _selectedTab = 1);
     }
@@ -5635,42 +5962,72 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
       onPopInvokedWithResult: _handleSeekerBackPress,
       child: Scaffold(
         backgroundColor: JobtreeColors.surface,
-        body: SafeArea(
-          child: _isLoading
-              ? const Center(child: CircularProgressIndicator())
-              : ResponsiveContent(
-                  child: _selectedTab == 3
-                      ? _buildProfileTab()
-                      : _selectedTab == 2
-                          ? Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                JobtreePageHeader(title: _localizations.seekerChatTab),
-                                Expanded(
-                                  child: _ApplicationChatHub(
-                                    selectedLanguage: _currentLanguage,
-                                    isSalonOwner: false,
-                                  ),
-                                ),
-                              ],
-                            )
-                      : _selectedTab == 1
-                          ? _buildApplicationsTab()
-                          : _buildJobFeedTab(),
-                ),
-        ),
+        body: _selectedTab == 2
+            ? _buildReelsTab()
+            : SafeArea(
+                child: _isLoading
+                    ? const Center(child: CircularProgressIndicator())
+                    : ResponsiveContent(
+                        child: _selectedTab == 4
+                            ? _buildProfileTab()
+                            : _selectedTab == 3
+                                ? Column(
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    children: [
+                                      JobtreePageHeader(title: _localizations.seekerChatTab),
+                                      Expanded(
+                                        child: _ApplicationChatHub(
+                                          selectedLanguage: _currentLanguage,
+                                          isSalonOwner: false,
+                                        ),
+                                      ),
+                                    ],
+                                  )
+                                : _selectedTab == 1
+                                    ? _buildApplicationsTab()
+                                    : _buildJobFeedTab(),
+                      ),
+              ),
         bottomNavigationBar: AppBottomNavBar(
           currentIndex: _selectedTab,
           onTap: (i) => setState(() => _selectedTab = i),
-          itemKeys: [null, _tourApplicationsNavKey, null, _tourProfileNavKey],
+          itemKeys: [null, _tourApplicationsNavKey, null, null, _tourProfileNavKey],
           items: [
             AppBottomNavItem(icon: Icons.home_outlined, activeIcon: Icons.home, label: _localizations.seekerHome),
             AppBottomNavItem(icon: Icons.description_outlined, activeIcon: Icons.description, label: _localizations.seekerApplications),
+            AppBottomNavItem(icon: Icons.play_circle_outline, activeIcon: Icons.play_circle_fill, label: _localizations.reelsTab),
             AppBottomNavItem(icon: Icons.chat_bubble_outline, activeIcon: Icons.chat_bubble, label: _localizations.seekerChatTab),
             AppBottomNavItem(icon: Icons.person_outline, activeIcon: Icons.person, label: _localizations.seekerProfileTab),
           ],
         ),
       ),
+    );
+  }
+
+  // ============ REELS TAB ============
+  Widget _buildReelsTab() {
+    final lang = _currentLanguage == Language.hindi ? 'hi' : 'en';
+    final focusId = _pendingFocusReelId;
+    if (focusId != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() => _pendingFocusReelId = null);
+      });
+    }
+    return ReelsFeedScreen(
+      isSalonOwner: false,
+      languageCode: lang,
+      focusReelId: focusId,
+      onAuthorTap: (ctx, reel) async {
+        await Navigator.of(ctx).push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => ReelAuthorProfileScreen(
+              author: reel.author,
+              isSalonOwner: false,
+              languageCode: lang,
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -5713,22 +6070,81 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
               padding: const EdgeInsets.fromLTRB(0, 4, 0, 8),
               child: KeyedSubtree(
                 key: _tourBrowseKey,
-                child: OutlinedButton.icon(
-                  onPressed: () async {
-                    await Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (context) => SeekerBrowseAllJobsScreen(selectedLanguage: _currentLanguage),
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () async {
+                      await Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (context) => SeekerBrowseAllJobsScreen(selectedLanguage: _currentLanguage),
+                        ),
+                      );
+                      _loadData();
+                    },
+                    child: Ink(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [
+                            JobtreeColors.primary,
+                            JobtreeColors.primary.withValues(alpha: 0.82),
+                          ],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        borderRadius: BorderRadius.circular(14),
+                        boxShadow: [
+                          BoxShadow(
+                            color: JobtreeColors.primary.withValues(alpha: 0.25),
+                            blurRadius: 14,
+                            offset: const Offset(0, 6),
+                          ),
+                        ],
                       ),
-                    );
-                    _loadData();
-                  },
-                  icon: const Icon(Icons.work_outline, size: 20),
-                  label: Text(
-                    _localizations.browseAllJobs,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 42,
+                              height: 42,
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.18),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: const Icon(Icons.travel_explore, color: Colors.white, size: 24),
+                            ),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    _localizations.browseAllJobs,
+                                    style: const TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    _currentLanguage == Language.hindi
+                                        ? 'सभी शहरों और कैटेगरी की जॉब्स एक जगह'
+                                        : 'Every job, all cities & categories',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: Colors.white.withValues(alpha: 0.85),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const Icon(Icons.arrow_forward_ios, color: Colors.white, size: 16),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -5832,139 +6248,163 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
   }
 
   Widget _buildJobCard(SeekerJobItem job, int index) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 0, vertical: 6),
-      child: JobtreeCard(
-        animateIn: true,
-        animateDelayMs: index * 40,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Title & posted time
-            Row(
+    final hi = _currentLanguage == Language.hindi;
+    final roleLabel = jobtreeRoleDisplayLabel(
+      jobRole: job.jobRole,
+      customRoleName: job.customRoleName,
+      taxonomy: _jobTaxonomy,
+      hindi: hi,
+    );
+    final salon = job.salonName ?? roleLabel;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFEFEFF4)),
+        boxShadow: [
+          BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 12, offset: const Offset(0, 4)),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // ---- Post header: salon avatar + name + location ----
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 8, 10),
+            child: Row(
               children: [
+                IgAvatar(seed: salon, size: 42),
+                const SizedBox(width: 10),
                 Expanded(
-                  child: Text(jobtreeRoleDisplayLabel(
-                    jobRole: job.jobRole,
-                    customRoleName: job.customRoleName,
-                    taxonomy: _jobTaxonomy,
-                    hindi: _currentLanguage == Language.hindi,
-                  ), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Color(0xFF121A2C))),
-                ),
-                Text(job.postedAgo, style: TextStyle(fontSize: 12, color: Colors.grey.shade500)),
-              ],
-            ),
-            const SizedBox(height: 6),
-            // Location
-            Row(
-              children: [
-                Icon(Icons.location_on_outlined, size: 16, color: Colors.grey.shade500),
-                const SizedBox(width: 4),
-                Text(job.location, style: TextStyle(fontSize: 13, color: Colors.grey.shade600)),
-              ],
-            ),
-            const SizedBox(height: 8),
-            // Salary & experience chips
-            Row(
-              children: [
-                _infoChip(Icons.currency_rupee, '${_formatSalary(job.salaryMin)} - ${_formatSalary(job.salaryMax)}'),
-                const SizedBox(width: 8),
-                _infoChip(Icons.work_outline, job.experience == 'fresher_ok' ? _localizations.fresherSeeker : _localizations.experiencedSeeker),
-              ],
-            ),
-            const SizedBox(height: 8),
-            // Work type
-            Row(
-              children: [
-                _infoChip(Icons.access_time, job.workType == 'full_time' ? _localizations.fullTime : _localizations.partTime),
-                if (job.salonName != null) ...[
-                  const SizedBox(width: 8),
-                  _infoChip(
-                    Icons.storefront_outlined,
-                    job.salonName!,
-                    trailing: job.isSalonVerified
-                        ? const Padding(
-                            padding: EdgeInsets.only(left: 2),
-                            child: Icon(Icons.verified, size: 14, color: Color(0xFF1565C0)),
-                          )
-                        : null,
-                  ),
-                ],
-              ],
-            ),
-            if (job.salonPhotoUrls.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Text(
-                _localizations.salonPhotosSeeker,
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.grey.shade800),
-              ),
-              const SizedBox(height: 8),
-              SizedBox(
-                height: 88,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: job.salonPhotoUrls.length,
-                  separatorBuilder: (_, __) => const SizedBox(width: 8),
-                  itemBuilder: (context, i) {
-                    final url = job.salonPhotoUrls[i];
-                    return Material(
-                      color: Colors.transparent,
-                      borderRadius: BorderRadius.circular(10),
-                      child: InkWell(
-                        onTap: () => showJobtreeImagePreview(context, url),
-                        borderRadius: BorderRadius.circular(10),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(10),
-                          child: SizedBox(
-                            width: 88,
-                            height: 88,
-                            child: Image.network(
-                              url,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => ColoredBox(
-                                color: Colors.grey.shade200,
-                                child: Icon(Icons.storefront_outlined, color: Colors.grey.shade500, size: 32),
-                              ),
-                              loadingBuilder: (ctx, child, prog) {
-                                if (prog == null) return child;
-                                return const Center(
-                                  child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)),
-                                );
-                              },
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              salon,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF121A2C)),
                             ),
                           ),
-                        ),
+                          if (job.isSalonVerified)
+                            const Padding(
+                              padding: EdgeInsets.only(left: 4),
+                              child: Icon(Icons.verified, size: 15, color: Color(0xFF1565C0)),
+                            ),
+                        ],
                       ),
-                    );
-                  },
+                      const SizedBox(height: 2),
+                      Row(
+                        children: [
+                          Icon(Icons.location_on, size: 12, color: Colors.grey.shade500),
+                          const SizedBox(width: 2),
+                          Flexible(
+                            child: Text(
+                              job.location,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                Text(job.postedAgo, style: TextStyle(fontSize: 11, color: Colors.grey.shade400)),
+              ],
+            ),
+          ),
+          // ---- Media (photo carousel or branded placeholder) ----
+          IgPhotoCarousel(
+            photoUrls: job.salonPhotoUrls,
+            aspectRatio: 4 / 3,
+            placeholder: Container(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [Color(0xFF3D3D7B), Color(0xFF6D6DC8)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
                 ),
               ),
-            ],
-            const SizedBox(height: 12),
-            // Apply button
-            SizedBox(
-              width: double.infinity, height: 44,
+              alignment: Alignment.center,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.work_outline, color: Colors.white70, size: 40),
+                  const SizedBox(height: 8),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    child: Text(
+                      roleLabel,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          // ---- Caption + chips ----
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  roleLabel,
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Color(0xFF121A2C)),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _infoChip(Icons.currency_rupee, '${_formatSalary(job.salaryMin)} - ${_formatSalary(job.salaryMax)}'),
+                    _infoChip(Icons.work_outline, job.experience == 'fresher_ok' ? _localizations.fresherSeeker : _localizations.experiencedSeeker),
+                    _infoChip(Icons.access_time, job.workType == 'full_time' ? _localizations.fullTime : _localizations.partTime),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          // ---- Apply CTA ----
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
+            child: SizedBox(
+              width: double.infinity,
+              height: 46,
               child: ElevatedButton(
                 onPressed: job.hasApplied ? null : () => _applyToJob(job, index),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: job.hasApplied ? Colors.grey.shade200 : const Color(0xFF3D3D7B),
                   disabledBackgroundColor: Colors.grey.shade200,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   elevation: 0,
                 ),
                 child: Text(
-                  job.hasApplied ? _localizations.applied : _localizations.apply,
+                  job.hasApplied
+                      ? (hi ? 'आवेदन किया ✓' : 'Applied ✓')
+                      : (hi ? 'अभी आवेदन करें' : 'Apply now'),
                   style: TextStyle(
-                    fontSize: 14, fontWeight: FontWeight.w600,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
                     color: job.hasApplied ? Colors.grey.shade600 : Colors.white,
                   ),
                 ),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
-    );
+    ).animate().fadeIn(duration: 350.ms, delay: (index * 40).ms).slideY(begin: 0.06, end: 0);
   }
 
   Widget _infoChip(IconData icon, String label, {Widget? trailing}) {
@@ -6155,17 +6595,7 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
                       children: [
                         Expanded(
                           child: OutlinedButton.icon(
-                            onPressed: () async {
-                              final phone = (job['salonPhone'] ?? job['salon_phone'])?.toString().trim() ?? '';
-                              if (phone.isEmpty) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(content: Text(_localizations.noSalonPhone)),
-                                );
-                                return;
-                              }
-                              final uri = Uri.parse('tel:$phone');
-                              if (await canLaunchUrl(uri)) await launchUrl(uri);
-                            },
+                            onPressed: () => _secureCallApplication(app['id'].toString()),
                             icon: const Icon(Icons.phone_outlined, size: 18),
                             label: Text(_localizations.seekerCallBtn),
                             style: OutlinedButton.styleFrom(
@@ -6335,6 +6765,17 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
   }
 
   // ============ PROFILE TAB ============
+  Widget _igStat(String value, String label) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(value, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: Color(0xFF121A2C))),
+        const SizedBox(height: 2),
+        Text(label, style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+      ],
+    );
+  }
+
   Widget _buildProfileTab() {
     final p = _seekerProfile;
     final hi = _currentLanguage == Language.hindi;
@@ -6343,27 +6784,72 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 0, vertical: 16),
       child: Column(
         children: [
-          CircleAvatar(
-            radius: 40,
-            backgroundColor: const Color(0xFF3D3D7B).withOpacity(0.1),
-            backgroundImage: jobtreeMediaImageProvider(
-              (p?.profilePhotoUrl != null && p!.profilePhotoUrl!.trim().isNotEmpty)
-                  ? p.profilePhotoUrl!.trim()
-                  : null,
+          // ---- Instagram-style profile header ----
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Row(
+              children: [
+                IgAvatar(
+                  seed: p?.fullName ?? '?',
+                  size: 82,
+                  imageUrl: (p?.profilePhotoUrl != null && p!.profilePhotoUrl!.trim().isNotEmpty)
+                      ? p.profilePhotoUrl!.trim()
+                      : null,
+                ),
+                const SizedBox(width: 20),
+                Expanded(
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    children: [
+                      _igStat('${(p?.skills ?? []).length}', hi ? 'स्किल्स' : 'Skills'),
+                      _igStat('${((p?.preferredCities ?? []).length)}', hi ? 'शहर' : 'Cities'),
+                      _igStat(
+                        p == null ? '0' : (p.immediateJoin ? '✓' : '—'),
+                        hi ? 'तुरंत' : 'Immediate',
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-            child: (p?.profilePhotoUrl == null || p!.profilePhotoUrl!.trim().isEmpty)
-                ? Text(
-                    (p?.fullName?.isNotEmpty == true) ? p!.fullName![0].toUpperCase() : '?',
-                    style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w700, color: Color(0xFF3D3D7B)),
-                  )
-                : null,
           ),
-          const SizedBox(height: 12),
-          Text(p?.fullName ?? '-', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: Color(0xFF121A2C))),
-          Text(p?.phoneNumber ?? '', style: TextStyle(fontSize: 14, color: Colors.grey.shade600)),
+          const SizedBox(height: 14),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    p?.fullName ?? '-',
+                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Color(0xFF121A2C)),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    [
+                      if (p?.preferredRole != null && p!.preferredRole!.isNotEmpty)
+                        (_jobTaxonomy?.categoryLabel(p.preferredRole!, hi) ?? p.preferredRole!),
+                      if (p?.city != null && p!.city!.isNotEmpty) p.city!,
+                    ].join(' · '),
+                    style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
+                  ),
+                  if (p?.phoneNumber != null && p!.phoneNumber!.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(p.phoneNumber!, style: TextStyle(fontSize: 12, color: Colors.grey.shade400)),
+                    ),
+                ],
+              ),
+            ),
+          ),
           if (p != null) ...[
             const SizedBox(height: 16),
             _buildCompletionCard(),
+            const SizedBox(height: 12),
+            _buildSeekerMediaCard(p),
+            const SizedBox(height: 12),
+            _buildMyReelsSection(p),
           ],
           const SizedBox(height: 24),
 
@@ -6482,135 +6968,442 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
                 ),
               ),
             ),
-          if ((p?.workPortfolioUrls ?? []).isNotEmpty) ...[
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                  boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 6)],
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        const Icon(Icons.collections_outlined, size: 20, color: Color(0xFF3D3D7B)),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            _localizations.seekerWorkPortfolio,
-                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF121A2C)),
-                          ),
-                        ),
-                        Text(
-                          '${p!.workPortfolioUrls.length}',
-                          style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-                        ),
-                      ],
+          const SizedBox(height: 12),
+
+          // Settings & account
+          _buildSeekerSettingsSection(),
+
+          const SizedBox(height: 24),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMyReelsSection(SeekerProfile p) {
+    final hi = _currentLanguage == Language.hindi;
+    final author = ReelAuthor(
+      id: p.id,
+      type: 'seeker',
+      name: p.fullName ?? 'You',
+      avatarUrl: p.profilePhotoUrl,
+      role: p.preferredRole,
+      city: p.city,
+    );
+    return FutureBuilder<List<Reel>>(
+      future: ReelsApi().getAuthorReels('seeker', p.id),
+      builder: (context, snap) {
+        final reels = snap.data ?? [];
+        return Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppResponsive.ownerHomeCardBorder, width: 1.5),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.movie_creation_outlined, size: 20, color: JobtreeColors.primary),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      hi ? 'मेरी रील्स' : 'My reels',
+                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
                     ),
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      height: 92,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: p.workPortfolioUrls.length,
-                        separatorBuilder: (_, __) => const SizedBox(width: 10),
-                        itemBuilder: (context, i) {
-                          final item = p.workPortfolioUrls[i];
-                          final isVideo = item.kind == 'video' || jobtreeIsVideoUrl(item.url);
-                          return GestureDetector(
-                            onTap: () async {
-                              if (isVideo) {
-                                await jobtreeOpenMediaUrl(context, item.url, hindi: hi);
-                              } else {
-                                showJobtreeImagePreview(
-                                  context,
-                                  item.url,
-                                  hindi: hi,
-                                  onDelete: () async {
-                                    final remaining = p.workPortfolioUrls
-                                        .where((e) => e.url != item.url)
-                                        .map((e) => e.toJson())
-                                        .toList();
-                                    final res = await _apiService.updateSeekerProfile({
-                                      'workPortfolioUrls': remaining,
-                                    });
-                                    if (!mounted) return;
-                                    if (res.success) await _loadData();
-                                  },
-                                );
-                              }
-                            },
-                            child: Stack(
-                              alignment: Alignment.center,
-                              children: [
-                                jobtreeMediaThumbnail(
-                                  urlOrPath: item.url,
-                                  width: 92,
-                                  height: 92,
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                if (isVideo)
-                                  Container(
-                                    width: 92,
-                                    height: 92,
-                                    decoration: BoxDecoration(
-                                      color: Colors.black38,
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                    child: const Icon(Icons.play_circle_outline, color: Colors.white, size: 36),
-                                  ),
-                              ],
+                  ),
+                  TextButton(
+                    onPressed: () => setState(() => _selectedTab = 2),
+                    child: Text(hi ? 'रील्स देखें' : 'View feed'),
+                  ),
+                ],
+              ),
+              if (snap.connectionState == ConnectionState.waiting)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 16),
+                  child: Center(child: SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2))),
+                )
+              else if (reels.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Text(
+                    hi ? 'अपना काम शेयर करने के लिए रील बनाएँ' : 'Create a reel to showcase your work',
+                    style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
+                  ),
+                )
+              else
+                SizedBox(
+                  height: 110,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: reels.length > 6 ? 6 : reels.length,
+                    separatorBuilder: (_, __) => const SizedBox(width: 6),
+                    itemBuilder: (context, i) {
+                      final reel = reels[i];
+                      return GestureDetector(
+                        onTap: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => ReelAuthorProfileScreen(
+                                author: author,
+                                isSalonOwner: false,
+                                languageCode: hi ? 'hi' : 'en',
+                              ),
                             ),
                           );
                         },
-                      ),
-                    ),
-                  ],
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: SizedBox(
+                            width: 80,
+                            height: 110,
+                            child: reel.isVideo
+                                ? (reel.thumbnailUrl != null
+                                    ? Image.network(reel.thumbnailUrl!, fit: BoxFit.cover)
+                                    : ColoredBox(
+                                        color: Colors.grey.shade300,
+                                        child: const Icon(Icons.play_circle_outline),
+                                      ))
+                                : Image.network(reel.mediaUrl, fit: BoxFit.cover),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
                 ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildSeekerMediaCard(SeekerProfile p) {
+    final hi = _currentLanguage == Language.hindi;
+    final media = p.workPortfolioUrls;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppResponsive.ownerHomeCardBorder, width: 1.5),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.collections_outlined, size: 20, color: JobtreeColors.primary),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  _localizations.seekerWorkPortfolio,
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: JobtreeColors.textPrimary),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: () async {
+                  await Navigator.of(context).push(MaterialPageRoute(
+                    builder: (context) => SeekerEnhanceProfileScreen(
+                      selectedLanguage: _currentLanguage,
+                      seekerProfile: p,
+                    ),
+                  ));
+                  _loadData();
+                },
+                icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
+                label: Text(hi ? 'जोड़ें' : 'Add'),
+                style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8)),
+              ),
+            ],
+          ),
+          if (media.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 4, bottom: 4),
+              child: Text(
+                hi ? 'अपने काम की फ़ोटो या वीडियो जोड़ें' : 'Add photos or videos of your work',
+                style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
+              ),
+            )
+          else ...[
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 92,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: media.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 10),
+                itemBuilder: (context, i) {
+                  final item = media[i];
+                  final isVideo = item.kind == 'video' || jobtreeIsVideoUrl(item.url);
+                  return GestureDetector(
+                    onTap: () async {
+                      if (isVideo) {
+                        await jobtreeOpenMediaUrl(context, item.url, hindi: hi);
+                      } else {
+                        showJobtreeImagePreview(
+                          context,
+                          item.url,
+                          hindi: hi,
+                          onDelete: () async {
+                            final remaining = media
+                                .where((e) => e.url != item.url)
+                                .map((e) => e.toJson())
+                                .toList();
+                            final res = await _apiService.updateSeekerProfile({
+                              'workPortfolioUrls': remaining,
+                            });
+                            if (!mounted) return;
+                            if (res.success) await _loadData();
+                          },
+                        );
+                      }
+                    },
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        jobtreeMediaThumbnail(
+                          urlOrPath: item.url,
+                          width: 92,
+                          height: 92,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        if (isVideo)
+                          Container(
+                            width: 92,
+                            height: 92,
+                            decoration: BoxDecoration(
+                              color: Colors.black38,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const Icon(Icons.play_circle_outline, color: Colors.white, size: 36),
+                          ),
+                      ],
+                    ),
+                  );
+                },
               ),
             ),
           ],
+        ],
+      ),
+    );
+  }
 
-          const SizedBox(height: 24),
-
-          // Logout
-          SizedBox(
-            width: double.infinity, height: 48,
-            child: OutlinedButton(
-              onPressed: () async {
-                final res = await _apiService.sendTestPush();
-                if (!mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(res.success ? (_currentLanguage == Language.hindi ? 'टेस्ट नोटिफिकेशन भेजा गया' : 'Test notification sent') : (res.message ?? 'Failed')),
-                    backgroundColor: res.success ? Colors.green : Colors.orange,
-                  ),
-                );
-              },
-              style: OutlinedButton.styleFrom(
-                side: BorderSide(color: Colors.grey.shade400),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-              child: Text(_currentLanguage == Language.hindi ? 'टेस्ट पुश भेजें' : 'Send test push', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: Colors.grey.shade700)),
+  Widget _buildSeekerSettingsSection() {
+    final hi = _currentLanguage == Language.hindi;
+    Widget tile({
+      required IconData icon,
+      required String label,
+      required VoidCallback onTap,
+      Color? color,
+      Widget? trailing,
+    }) {
+      final c = color ?? JobtreeColors.textPrimary;
+      return Material(
+        color: Colors.white,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: Row(
+              children: [
+                Icon(icon, size: 22, color: c),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Text(label, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: c)),
+                ),
+                trailing ?? Icon(Icons.chevron_right, size: 20, color: Colors.grey.shade400),
+              ],
             ),
           ),
-          const SizedBox(height: 12),
+        ),
+      );
+    }
 
-          // Logout
-          SizedBox(
-            width: double.infinity, height: 48,
-            child: TextButton(
-              onPressed: _logout,
-              child: Text(_localizations.logout, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: Colors.red)),
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppResponsive.ownerHomeCardBorder, width: 1.5),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          tile(
+            icon: Icons.language_outlined,
+            label: hi ? 'भाषा' : 'Language',
+            trailing: Text(
+              hi ? 'हिंदी' : 'English',
+              style: TextStyle(fontSize: 13, color: Colors.grey.shade600, fontWeight: FontWeight.w500),
             ),
+            onTap: _toggleLanguage,
+          ),
+          const Divider(height: 1),
+          tile(
+            icon: Icons.notifications_none_outlined,
+            label: hi ? 'नोटिफिकेशन सेटिंग्स' : 'Notification preferences',
+            onTap: _openNotificationPreferences,
+          ),
+          const Divider(height: 1),
+          tile(
+            icon: Icons.help_outline,
+            label: hi ? 'सहायता और समर्थन' : 'Help & support',
+            onTap: _openHelpSupport,
+          ),
+          const Divider(height: 1),
+          tile(
+            icon: Icons.info_outline,
+            label: hi ? 'ऐप के बारे में' : 'About',
+            onTap: _openAbout,
+          ),
+          const Divider(height: 1),
+          tile(
+            icon: Icons.logout,
+            label: _localizations.logout,
+            color: Colors.red,
+            trailing: const SizedBox.shrink(),
+            onTap: _logout,
           ),
         ],
       ),
+    );
+  }
+
+  Future<void> _toggleLanguage() async {
+    final next = _currentLanguage == Language.hindi ? Language.english : Language.hindi;
+    setState(() {
+      _currentLanguage = next;
+      _localizations = AppLocalizations(next);
+    });
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('selected_language', next == Language.hindi ? 'hi' : 'en');
+    } catch (_) {}
+  }
+
+  void _openNotificationPreferences() {
+    final hi = _currentLanguage == Language.hindi;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              hi ? 'नोटिफिकेशन सेटिंग्स' : 'Notification preferences',
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: JobtreeColors.textPrimary),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              hi
+                  ? 'नई जॉब, आवेदन अपडेट और मैसेज के लिए पुश नोटिफिकेशन आपके फ़ोन की सेटिंग्स से नियंत्रित होते हैं।'
+                  : 'Push notifications for new jobs, application updates and messages are controlled from your phone settings.',
+              style: TextStyle(fontSize: 14, height: 1.4, color: Colors.grey.shade700),
+            ),
+            const SizedBox(height: 20),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () async {
+                  Navigator.of(ctx).pop();
+                  final res = await _apiService.sendTestPush();
+                  if (!mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(res.success
+                          ? (hi ? 'टेस्ट नोटिफिकेशन भेजा गया' : 'Test notification sent')
+                          : (res.message ?? 'Failed')),
+                      backgroundColor: res.success ? Colors.green : Colors.orange,
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.notifications_active_outlined, size: 18),
+                label: Text(hi ? 'टेस्ट नोटिफिकेशन भेजें' : 'Send test notification'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _openHelpSupport() {
+    final hi = _currentLanguage == Language.hindi;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              hi ? 'सहायता और समर्थन' : 'Help & support',
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: JobtreeColors.textPrimary),
+            ),
+            const SizedBox(height: 16),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.email_outlined, color: JobtreeColors.primary),
+              title: Text(hi ? 'ईमेल करें' : 'Email us'),
+              subtitle: const Text('support@jobtree.in'),
+              onTap: () async {
+                Navigator.of(ctx).pop();
+                final uri = Uri.parse('mailto:support@jobtree.in');
+                if (await canLaunchUrl(uri)) await launchUrl(uri);
+              },
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.chat_outlined, color: JobtreeColors.primary),
+              title: Text(hi ? 'WhatsApp पर मदद' : 'WhatsApp support'),
+              subtitle: const Text('+91 90000 00000'),
+              onTap: () async {
+                Navigator.of(ctx).pop();
+                final uri = Uri.parse('https://wa.me/919000000000');
+                if (await canLaunchUrl(uri)) {
+                  await launchUrl(uri, mode: LaunchMode.externalApplication);
+                }
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _openAbout() {
+    final hi = _currentLanguage == Language.hindi;
+    showAboutDialog(
+      context: context,
+      applicationName: 'Jobtree',
+      applicationVersion: '1.0.26',
+      applicationIcon: const Padding(
+        padding: EdgeInsets.all(8),
+        child: Icon(Icons.work_outline, color: JobtreeColors.primary, size: 32),
+      ),
+      children: [
+        Text(
+          hi
+              ? 'Jobtree सैलून और ब्यूटी इंडस्ट्री के लिए नौकरी खोजने और स्टाफ हायर करने का आसान तरीका है।'
+              : 'Jobtree makes it easy to find jobs and hire staff for the salon and beauty industry.',
+          style: const TextStyle(height: 1.4),
+        ),
+      ],
     );
   }
 
@@ -11911,7 +12704,8 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
   bool _profileBannerDismissed = false;
   int _selectedFilterTab = 0; // legacy — home no longer uses pipeline tabs
   String _candidatePipelineFilter = 'all';
-  int _selectedBottomNavIndex = 0; // 0: Home, 1: Candidates, 2: Chat, 3: Profile
+  int _selectedBottomNavIndex = 0; // 0: Home, 1: Candidates, 2: Reels, 3: Chat, 4: Profile
+  String? _pendingFocusReelId;
   DateTime? _lastBackPressedAt;
   JobTaxonomyCatalog? _jobTaxonomy;
 
@@ -11979,6 +12773,15 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
 
   void _navigateFromDeepLink(PushDeepLink link) {
     if (!mounted) return;
+    if (link.path.startsWith('reels')) {
+      final segments = link.path.split('/').where((s) => s.isNotEmpty).toList();
+      final reelId = segments.length > 1 ? segments[1] : link.data['reelId'];
+      setState(() {
+        _selectedBottomNavIndex = 2;
+        if (reelId != null && reelId.isNotEmpty) _pendingFocusReelId = reelId;
+      });
+      return;
+    }
     if (link.path.startsWith('job/')) {
       final jobId = link.path.substring(4).trim();
       if (jobId.isEmpty) return;
@@ -12156,9 +12959,65 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
     );
   }
 
+  Future<void> _openReelAuthorProfile(BuildContext context, Reel reel) async {
+    final lang = _currentLanguage == Language.hindi ? 'hi' : 'en';
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (ctx) => ReelAuthorProfileScreen(
+          author: reel.author,
+          isSalonOwner: true,
+          languageCode: lang,
+          onOwnerHire: reel.author.isSeeker
+              ? (c, author, appId) async {
+                  final res = await _apiService.getOwnerSeekerById(author.id);
+                  if (!c.mounted) return;
+                  if (!res.success || res.data == null) {
+                    ScaffoldMessenger.of(c).showSnackBar(
+                      SnackBar(content: Text(res.message ?? _localizations.statusUpdateFailed)),
+                    );
+                    return;
+                  }
+                  await Navigator.of(c).push<bool>(
+                    MaterialPageRoute<bool>(
+                      builder: (_) => OwnerSeekerProfileScreen(
+                        selectedLanguage: _currentLanguage,
+                        seeker: res.data!,
+                        taxonomy: _jobTaxonomy,
+                        applicationId: appId,
+                        applicationStatus: 'shortlisted',
+                      ),
+                    ),
+                  );
+                }
+              : null,
+        ),
+      ),
+    );
+  }
+
   Widget _buildOwnerTabBody(bool hasCandidates) {
+    // Reels tab (full-bleed)
+    if (_selectedBottomNavIndex == 2) {
+      final focusId = _pendingFocusReelId;
+      if (focusId != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) setState(() => _pendingFocusReelId = null);
+        });
+      }
+      return Scaffold(
+        backgroundColor: Colors.black,
+        body: ReelsFeedScreen(
+          isSalonOwner: true,
+          languageCode: _currentLanguage == Language.hindi ? 'hi' : 'en',
+          focusReelId: focusId,
+          onAuthorTap: _openReelAuthorProfile,
+        ),
+        bottomNavigationBar: _buildBottomNav(),
+      );
+    }
+
     // Show Profile tab if selected
-    if (_selectedBottomNavIndex == 3) {
+    if (_selectedBottomNavIndex == 4) {
       return Scaffold(
         backgroundColor: JobtreeColors.surface,
         body: SafeArea(
@@ -12234,7 +13093,7 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
       );
     }
 
-    if (_selectedBottomNavIndex == 2) {
+    if (_selectedBottomNavIndex == 3) {
       return Scaffold(
         backgroundColor: JobtreeColors.surface,
         appBar: AppBar(
@@ -12492,7 +13351,7 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
                   child: ElevatedButton(
                     onPressed: () {
                       setState(() {
-                        _selectedBottomNavIndex = 3;
+                        _selectedBottomNavIndex = 4;
                       });
                     },
                     style: ElevatedButton.styleFrom(
@@ -12562,7 +13421,7 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
               ElevatedButton(
                 onPressed: () {
                   setState(() {
-                    _selectedBottomNavIndex = 3;
+                    _selectedBottomNavIndex = 4;
                   });
                 },
                 style: ElevatedButton.styleFrom(
@@ -13359,14 +14218,11 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
 
   String _seekerExperienceLabel(Map<String, dynamic> seeker) {
     final years = seeker['experienceYears'];
-    if (years is num && years > 0) {
-      return _currentLanguage == Language.hindi ? '$years साल अनुभव' : '$years yrs experience';
-    }
-    final exp = seeker['experience']?.toString() ?? '';
-    if (exp.isEmpty) {
-      return _currentLanguage == Language.hindi ? 'फ्रेशर' : 'Fresher';
-    }
-    return exp;
+    return jobtreeExperienceLabel(
+      experience: seeker['experience']?.toString(),
+      years: years is num ? years : null,
+      hindi: _currentLanguage == Language.hindi,
+    );
   }
 
   Widget _buildOwnerSeekerTile(Map<String, dynamic> seeker) {
@@ -13634,10 +14490,11 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
           _loadAllSeekers();
         }
       },
-      itemKeys: [null, _tourCandidatesNavKey, null, _tourOwnerProfileNavKey],
+      itemKeys: [null, _tourCandidatesNavKey, null, null, _tourOwnerProfileNavKey],
       items: [
         AppBottomNavItem(icon: Icons.home_outlined, activeIcon: Icons.home, label: _localizations.home),
         AppBottomNavItem(icon: Icons.people_outline, activeIcon: Icons.people, label: _localizations.ownerApplicantsTab),
+        AppBottomNavItem(icon: Icons.play_circle_outline, activeIcon: Icons.play_circle_fill, label: _localizations.reelsTab),
         AppBottomNavItem(icon: Icons.chat_bubble_outline, activeIcon: Icons.chat_bubble, label: _localizations.chat),
         AppBottomNavItem(icon: Icons.person_outline, activeIcon: Icons.person, label: _localizations.ownerSalonTab),
       ],
@@ -14843,11 +15700,11 @@ class _OwnerSeekerProfileScreenState extends State<OwnerSeekerProfileScreen> {
         ? ''
         : skills.map((s) => widget.taxonomy?.compoundLabel(s, _hi) ?? s).join(', ');
     final years = widget.seeker['experienceYears'];
-    final expText = years is num && years > 0
-        ? (_hi ? '$years साल' : '$years years')
-        : (widget.seeker['experience']?.toString().isNotEmpty == true
-            ? widget.seeker['experience'].toString()
-            : (_hi ? 'फ्रेशर' : 'Fresher'));
+    final expText = jobtreeExperienceLabel(
+      experience: widget.seeker['experience']?.toString(),
+      years: years is num ? years : null,
+      hindi: _hi,
+    );
     final portfolio = widget.seeker['workPortfolioUrls'] as List<dynamic>? ?? [];
 
     return Scaffold(
@@ -15800,7 +16657,11 @@ class _CandidateListScreenState extends State<CandidateListScreen> {
 
     final fullName = seeker['fullName'] ?? 'Unknown';
     final city = seeker['city'] ?? '';
-    final experience = seeker['experience'] ?? '';
+    final experience = jobtreeExperienceLabel(
+      experience: seeker['experience']?.toString(),
+      years: seeker['experienceYears'] is num ? seeker['experienceYears'] as num : null,
+      hindi: widget.selectedLanguage == Language.hindi,
+    );
     final expectedSalary = seeker['expectedSalary'];
     final profileCompletion = seeker['profileCompletion'] ?? 0;
     final profilePhoto = seeker['profilePhoto'] ?? '';
@@ -15826,21 +16687,11 @@ class _CandidateListScreenState extends State<CandidateListScreen> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Profile photo
-              CircleAvatar(
-                radius: 26,
-                backgroundColor: const Color(0xFFEEEEF8),
-                backgroundImage: profilePhoto.isNotEmpty ? NetworkImage(profilePhoto) : null,
-                child: profilePhoto.isEmpty
-                    ? Text(
-                        fullName.isNotEmpty ? fullName[0].toUpperCase() : '?',
-                        style: const TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF3D3D7B),
-                        ),
-                      )
-                    : null,
+              // Profile photo (Instagram-style gradient ring)
+              IgAvatar(
+                seed: fullName,
+                size: 52,
+                imageUrl: profilePhoto.isNotEmpty ? profilePhoto : null,
               ),
               const SizedBox(width: 12),
 
@@ -17256,7 +18107,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final salonName = _salonProfile?.salonName ?? _salonProfile?.ownerName ?? 'Salon';
     final city = _salonProfile?.city ?? '';
     final phone = _salonProfile?.phoneNumber ?? '';
-    final firstLetter = salonName.isNotEmpty ? salonName[0].toUpperCase() : 'S';
     
     return Container(
       padding: AppResponsive.cardPaddingInsets(context),
@@ -17286,22 +18136,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 onTap: _uploadProfilePhoto,
                 child: Stack(
                   children: [
-                    CircleAvatar(
-                      radius: 40,
-                      backgroundColor: const Color(0xFF3D3D7B),
-                      backgroundImage: _profilePhotoUrl != null
-                          ? NetworkImage(_profilePhotoUrl!)
-                          : null,
-                      child: _profilePhotoUrl == null
-                          ? Text(
-                              firstLetter,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 32,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            )
-                          : null,
+                    IgAvatar(
+                      seed: salonName,
+                      size: 80,
+                      imageUrl: _profilePhotoUrl,
                     ),
                     Positioned(
                       bottom: 0,

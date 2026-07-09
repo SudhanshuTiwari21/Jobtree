@@ -514,6 +514,18 @@ class SeekerService {
 
     return { seekers, total, cities };
   }
+
+  /**
+   * Public seeker profile for salon owners (from reels / explore).
+   */
+  async getPublicProfileForOwner(seekerId) {
+    const seeker = await this.syncStoredCompletion(seekerId);
+    if (!seeker) {
+      throw Object.assign(new Error('Seeker not found'), { statusCode: 404 });
+    }
+    const prefs = await this.getPreferences(seekerId);
+    return this.formatSeekerPublicResponse(seeker, prefs);
+  }
 }
 
 export default new SeekerService();

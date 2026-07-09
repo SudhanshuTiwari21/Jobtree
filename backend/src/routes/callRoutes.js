@@ -1,7 +1,7 @@
 import express from 'express';
 import { param, validationResult } from 'express-validator';
 import callMaskingService from '../services/callMaskingService.js';
-import { authenticate } from '../middleware/auth.js';
+import { authenticate, authenticateSeeker } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
 import logger from '../utils/logger.js';
 
@@ -62,6 +62,36 @@ router.post(
 );
 
 /**
+ * @route   POST /api/calls/seeker/initiate/:applicationId
+ * @desc    Seeker initiates a masked call to the salon owner for their application
+ * @access  Protected (Seeker — must own the application)
+ */
+router.post(
+  '/seeker/initiate/:applicationId',
+  authenticateSeeker,
+  [
+    param('applicationId').isUUID().withMessage('Invalid application ID'),
+    handleValidationErrors,
+  ],
+  asyncHandler(async (req, res) => {
+    const { applicationId } = req.params;
+    const seekerId = req.seekerId;
+
+    logger.info(`Seeker ${seekerId} initiating masked call for application ${applicationId}`);
+
+    const result = await callMaskingService.initiateSeekerCall(applicationId, seekerId);
+
+    res.status(201).json({
+      success: true,
+      message: result.isDryRun
+        ? 'Call session created (dry-run mode — Twilio not configured)'
+        : 'Call initiated — connecting you now',
+      ...result,
+    });
+  })
+);
+
+/**
  * @route   GET /api/calls/history/:applicationId
  * @desc    Get call history for a specific application
  * @access  Protected (Salon owner)
@@ -103,6 +133,25 @@ router.post(
     logger.info(`Twilio connect webhook for session: ${sessionId}`);
 
     const twiml = await callMaskingService.handleConnectWebhook(sessionId);
+
+    res.type('text/xml');
+    res.send(twiml);
+  })
+);
+
+/**
+ * @route   POST /api/calls/webhook/connect-owner/:sessionId
+ * @desc    Twilio webhook — called when seeker picks up. Bridges call to owner.
+ * @access  Public (Twilio calls this URL)
+ */
+router.post(
+  '/webhook/connect-owner/:sessionId',
+  asyncHandler(async (req, res) => {
+    const { sessionId } = req.params;
+
+    logger.info(`Twilio connect-owner webhook for session: ${sessionId}`);
+
+    const twiml = await callMaskingService.handleConnectWebhookToOwner(sessionId);
 
     res.type('text/xml');
     res.send(twiml);

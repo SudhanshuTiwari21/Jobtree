@@ -21,7 +21,7 @@ class AppBottomNavBar extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onTap;
   final List<AppBottomNavItem> items;
-  final List<GlobalKey>? itemKeys;
+  final List<GlobalKey?>? itemKeys;
 
   const AppBottomNavBar({
     super.key,

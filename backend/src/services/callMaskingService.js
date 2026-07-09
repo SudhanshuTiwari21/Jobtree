@@ -115,6 +115,194 @@ class CallMaskingService {
   }
 
   /**
+   * Validate that a seeker can call the salon for one of their applications.
+   * Unlike the owner flow, any non-rejected application is callable so an
+   * applicant can reach the employer they applied to.
+   *
+   * @param {string} applicationId
+   * @param {string} seekerId - from JWT
+   */
+  async validateSeekerCallRequest(applicationId, seekerId) {
+    const result = await db.query(
+      `SELECT
+        a.id AS application_id,
+        a.status,
+        a.job_id,
+        a.seeker_id,
+        j.salon_id,
+        j.job_role,
+        j.custom_role_name,
+        s.salon_name,
+        s.phone_number AS owner_phone,
+        s.country_code AS owner_country_code,
+        sp.phone_number AS seeker_phone,
+        sp.country_code AS seeker_country_code,
+        sp.full_name AS seeker_name
+      FROM applications a
+      JOIN jobs j ON a.job_id = j.id
+      JOIN salons s ON j.salon_id = s.id
+      JOIN seeker_profiles sp ON a.seeker_id = sp.id
+      WHERE a.id = $1`,
+      [applicationId]
+    );
+
+    if (result.rows.length === 0) {
+      throw Object.assign(new Error('Application not found'), { statusCode: 404 });
+    }
+
+    const data = result.rows[0];
+
+    if (data.seeker_id !== seekerId) {
+      throw Object.assign(new Error('Access denied'), { statusCode: 403 });
+    }
+
+    if (data.status === 'rejected') {
+      throw Object.assign(
+        new Error('This application is closed.'),
+        { statusCode: 400, code: 'INVALID_CALL_STATUS' }
+      );
+    }
+
+    return {
+      applicationId: data.application_id,
+      jobId: data.job_id,
+      seekerId: data.seeker_id,
+      ownerId: data.salon_id,
+      status: data.status,
+      salonName: data.salon_name,
+      ownerPhone: this._formatPhone(data.owner_phone, data.owner_country_code),
+      seekerPhone: this._formatPhone(data.seeker_phone, data.seeker_country_code),
+      seekerName: data.seeker_name,
+    };
+  }
+
+  /**
+   * Initiate a masked call from a seeker to the salon owner.
+   * Dials the seeker first, then bridges to the owner via the proxy number.
+   *
+   * @param {string} applicationId
+   * @param {string} seekerId
+   */
+  async initiateSeekerCall(applicationId, seekerId) {
+    const callData = await this.validateSeekerCallRequest(applicationId, seekerId);
+
+    const rateLimit = await this.checkRateLimit(callData.ownerId, callData.seekerId);
+    if (!rateLimit.allowed) {
+      throw Object.assign(
+        new Error(`Daily call limit reached (${rateLimit.limit} calls/day). Try again tomorrow.`),
+        { statusCode: 429, code: 'CALL_RATE_LIMIT' }
+      );
+    }
+
+    const sessionResult = await db.query(
+      `INSERT INTO call_sessions (job_id, application_id, owner_id, seeker_id, call_status, provider, initiated_by)
+       VALUES ($1, $2, $3, $4, 'initiated', 'twilio', 'seeker')
+       RETURNING *`,
+      [callData.jobId, applicationId, callData.ownerId, callData.seekerId]
+    ).catch(async (err) => {
+      // Fallback if initiated_by column doesn't exist yet
+      if (err && /initiated_by/.test(err.message)) {
+        return db.query(
+          `INSERT INTO call_sessions (job_id, application_id, owner_id, seeker_id, call_status, provider)
+           VALUES ($1, $2, $3, $4, 'initiated', 'twilio')
+           RETURNING *`,
+          [callData.jobId, applicationId, callData.ownerId, callData.seekerId]
+        );
+      }
+      throw err;
+    });
+    const session = sessionResult.rows[0];
+
+    let providerCallSid = null;
+    try {
+      if (this.twilioClient && config.twilio.phoneNumber) {
+        const webhookUrl = `${config.twilio.webhookBaseUrl}/api/calls/webhook/connect-owner/${session.id}`;
+
+        const call = await this.twilioClient.calls.create({
+          to: callData.seekerPhone,
+          from: config.twilio.phoneNumber,
+          url: webhookUrl,
+          method: 'POST',
+          statusCallback: `${config.twilio.webhookBaseUrl}/api/calls/webhook/status/${session.id}`,
+          statusCallbackMethod: 'POST',
+          statusCallbackEvent: ['initiated', 'ringing', 'answered', 'completed'],
+        });
+
+        providerCallSid = call.sid;
+
+        await db.query(
+          `UPDATE call_sessions SET provider_call_sid = $1, call_status = 'ringing' WHERE id = $2`,
+          [providerCallSid, session.id]
+        );
+
+        logger.info(`Seeker call initiated: session=${session.id}, twilio_sid=${providerCallSid}, seeker→owner`);
+      } else {
+        logger.info(`[DRY-RUN] Seeker call session created: ${session.id} | Seeker: ${callData.seekerPhone} → Owner: ${callData.ownerPhone}`);
+        await db.query(
+          `UPDATE call_sessions SET call_status = 'initiated', failure_reason = 'dry_run_mode' WHERE id = $1`,
+          [session.id]
+        );
+      }
+    } catch (error) {
+      logger.error(`Seeker call initiation failed for session ${session.id}:`, error.message);
+      await db.query(
+        `UPDATE call_sessions SET call_status = 'failed', failure_reason = $1 WHERE id = $2`,
+        [error.message, session.id]
+      );
+      throw Object.assign(
+        new Error('Failed to initiate call. Please try again.'),
+        { statusCode: 502, code: 'CALL_INITIATION_FAILED' }
+      );
+    }
+
+    return {
+      sessionId: session.id,
+      callStatus: providerCallSid ? 'ringing' : 'initiated',
+      providerCallSid,
+      remainingCallsToday: rateLimit.remaining - 1,
+      salonName: callData.salonName,
+      isDryRun: !this.twilioClient || !config.twilio.phoneNumber,
+    };
+  }
+
+  /**
+   * Twilio connect webhook for seeker-initiated calls — bridges to the owner.
+   * @param {string} sessionId
+   * @returns {string} TwiML XML
+   */
+  async handleConnectWebhookToOwner(sessionId) {
+    const result = await db.query(
+      `SELECT cs.*, s.phone_number AS owner_phone, s.country_code AS owner_country_code
+       FROM call_sessions cs
+       JOIN salons s ON cs.owner_id = s.id
+       WHERE cs.id = $1`,
+      [sessionId]
+    );
+
+    if (result.rows.length === 0) {
+      logger.error(`Connect-owner webhook: session not found: ${sessionId}`);
+      return this._twimlHangup('Call session not found');
+    }
+
+    const session = result.rows[0];
+    const ownerPhone = this._formatPhone(session.owner_phone, session.owner_country_code);
+
+    await db.query(
+      `UPDATE call_sessions SET call_status = 'in_progress' WHERE id = $1`,
+      [sessionId]
+    );
+
+    logger.info(`Connect-owner webhook: bridging session=${sessionId} to owner=${ownerPhone}`);
+
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<Response>
+  <Dial callerId="${config.twilio.phoneNumber || '+0000000000'}">
+    <Number>${ownerPhone}</Number>
+  </Dial>
+</Response>`;
+  }
+
+  /**
    * Check rate limit: max N calls per candidate per day
    * 
    * @param {string} ownerId

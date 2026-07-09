@@ -244,15 +244,29 @@ router.get(
 
     const seeker = req.seeker;
     const showAll = browseAll === 'true' || browseAll === '1';
-    const filterCity = showAll ? (city || null) : (city || seeker.city || null);
-    const filterRole = showAll ? (role || null) : (role || seeker.preferred_role || null);
 
-    const result = await jobService.searchJobs({
-      location: filterCity,
-      jobRole: filterRole,
-      limit: parseInt(limit, 10),
-      offset: parseInt(offset, 10),
-    });
+    let result;
+    if (showAll || city || role) {
+      // Explicit browse / filtered search — honor exact filters
+      const filterCity = showAll ? (city || null) : (city || seeker.city || null);
+      const filterRole = showAll ? (role || null) : (role || seeker.preferred_role || null);
+      result = await jobService.searchJobs({
+        location: filterCity,
+        jobRole: filterRole,
+        limit: parseInt(limit, 10),
+        offset: parseInt(offset, 10),
+      });
+    } else {
+      // Personalized home feed — nearby cities + profile-based ranking
+      let prefs = {};
+      try {
+        prefs = await seekerService.getPreferences(req.seekerId);
+      } catch { prefs = {}; }
+      result = await jobService.getRecommendedJobs(seeker, prefs, {
+        limit: parseInt(limit, 10),
+        offset: parseInt(offset, 10),
+      });
+    }
 
     // Attach "applied" flag for this seeker
     const appliedJobIds = await applicationService.getAppliedJobIds(req.seekerId);

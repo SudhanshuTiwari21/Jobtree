@@ -2,7 +2,7 @@ name: jobtree
 description: Jobtree mobile app
 publish_to: "none"
 
-version: 1.0.26+27
+version: 1.0.27+28
 
 environment:
   sdk: '^3.9.0'
@@ -32,6 +32,11 @@ dependencies:
   google_fonts: ^8.1.0
   flutter_animate: ^4.5.2
   tutorial_coach_mark: ^1.3.3
+
+  # Reels: video playback + viewport-aware autoplay
+  video_player: ^2.9.2
+  visibility_detector: ^0.4.0+2
+  share_plus: ^10.1.2
 
 
 dev_dependencies:

@@ -1280,6 +1280,30 @@ class ApiService {
     }
   }
 
+  /// Single seeker public profile for salon owners (reels / explore).
+  Future<ApiResponse<Map<String, dynamic>>> getOwnerSeekerById(String seekerId) async {
+    try {
+      final headers = await _getHeaders(requireAuth: true);
+      final httpResponse = await http
+          .get(Uri.parse('${ApiConfig.baseUrl}/owner/seekers/$seekerId'), headers: headers)
+          .timeout(ApiConfig.connectionTimeout);
+      final responseBody = json.decode(httpResponse.body);
+
+      if (httpResponse.statusCode >= 200 && httpResponse.statusCode < 300) {
+        final seeker = responseBody['seeker'];
+        if (seeker is Map) {
+          return ApiResponse(success: true, data: Map<String, dynamic>.from(seeker));
+        }
+        return ApiResponse.error('Seeker not found');
+      }
+      return ApiResponse.error(responseBody['message'] ?? 'Failed to load profile');
+    } on SocketException {
+      return ApiResponse.error('No internet connection', errorCode: 'NETWORK_ERROR');
+    } catch (e) {
+      return ApiResponse.error('Something went wrong: ${e.toString()}', errorCode: 'UNKNOWN_ERROR');
+    }
+  }
+
   /// All applicants across the owner's jobs (optional job role / city filters).
   Future<ApiResponse<Map<String, dynamic>>> getOwnerAllApplications({
     String? jobRole,
@@ -1417,6 +1441,37 @@ class ApiService {
   /// Initiate a masked call to a candidate
   /// Only works for shortlisted/interview candidates.
   /// Rate limited to 3 calls/candidate/day.
+  /// Seeker initiates a masked call to the salon owner for their application.
+  /// Neither party sees the other's real number (routed via the proxy number).
+  Future<ApiResponse<Map<String, dynamic>>> initiateSeekerSecureCall(String applicationId) async {
+    try {
+      final headers = await _getHeaders(requireAuth: true);
+      final httpResponse = await http
+          .post(
+            Uri.parse('${ApiConfig.baseUrl}/calls/seeker/initiate/$applicationId'),
+            headers: headers,
+          )
+          .timeout(ApiConfig.connectionTimeout);
+      final responseBody = json.decode(httpResponse.body);
+
+      if (httpResponse.statusCode >= 200 && httpResponse.statusCode < 300) {
+        return ApiResponse(
+          success: true,
+          data: Map<String, dynamic>.from(responseBody),
+          message: responseBody['message'],
+        );
+      }
+      return ApiResponse.error(
+        responseBody['message'] ?? 'Failed to initiate call',
+        errorCode: responseBody['error']?['code'] ?? 'CALL_ERROR',
+      );
+    } on SocketException {
+      return ApiResponse.error('No internet connection', errorCode: 'NETWORK_ERROR');
+    } catch (e) {
+      return ApiResponse.error('Something went wrong: ${e.toString()}', errorCode: 'UNKNOWN_ERROR');
+    }
+  }
+
   Future<ApiResponse<Map<String, dynamic>>> initiateSecureCall(String applicationId) async {
     try {
       final headers = await _getHeaders(requireAuth: true);

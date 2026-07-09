@@ -868,6 +868,87 @@ const migrations = [
       WHERE j.id = sub.id;
     `,
   },
+  {
+    name: 'create_reels_tables',
+    sql: `
+      CREATE TABLE IF NOT EXISTS reels (
+        id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+        author_type VARCHAR(10) NOT NULL CHECK (author_type IN ('seeker', 'owner')),
+        author_id UUID NOT NULL,
+        media_type VARCHAR(10) NOT NULL DEFAULT 'video' CHECK (media_type IN ('video', 'image')),
+        media_url TEXT NOT NULL,
+        thumbnail_url TEXT,
+        caption TEXT,
+        job_role VARCHAR(100),
+        city VARCHAR(100),
+        like_count INTEGER NOT NULL DEFAULT 0,
+        comment_count INTEGER NOT NULL DEFAULT 0,
+        view_count INTEGER NOT NULL DEFAULT 0,
+        share_count INTEGER NOT NULL DEFAULT 0,
+        report_count INTEGER NOT NULL DEFAULT 0,
+        is_active BOOLEAN NOT NULL DEFAULT true,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_reels_active_created ON reels (is_active, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_reels_author ON reels (author_type, author_id);
+
+      CREATE TABLE IF NOT EXISTS reel_likes (
+        id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+        reel_id UUID NOT NULL REFERENCES reels(id) ON DELETE CASCADE,
+        user_type VARCHAR(10) NOT NULL CHECK (user_type IN ('seeker', 'owner')),
+        user_id UUID NOT NULL,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE (reel_id, user_type, user_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS reel_comments (
+        id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+        reel_id UUID NOT NULL REFERENCES reels(id) ON DELETE CASCADE,
+        user_type VARCHAR(10) NOT NULL CHECK (user_type IN ('seeker', 'owner')),
+        user_id UUID NOT NULL,
+        body TEXT NOT NULL,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_reel_comments_reel ON reel_comments (reel_id, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS reel_saves (
+        id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+        reel_id UUID NOT NULL REFERENCES reels(id) ON DELETE CASCADE,
+        user_type VARCHAR(10) NOT NULL CHECK (user_type IN ('seeker', 'owner')),
+        user_id UUID NOT NULL,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE (reel_id, user_type, user_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS reel_reports (
+        id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+        reel_id UUID NOT NULL REFERENCES reels(id) ON DELETE CASCADE,
+        user_type VARCHAR(10) NOT NULL CHECK (user_type IN ('seeker', 'owner')),
+        user_id UUID NOT NULL,
+        reason VARCHAR(50) NOT NULL,
+        details TEXT,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE (reel_id, user_type, user_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS reel_views (
+        id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+        reel_id UUID NOT NULL REFERENCES reels(id) ON DELETE CASCADE,
+        user_type VARCHAR(10) NOT NULL CHECK (user_type IN ('seeker', 'owner')),
+        user_id UUID NOT NULL,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE (reel_id, user_type, user_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_reel_views_user ON reel_views (user_type, user_id);
+    `,
+  },
+  {
+    name: 'add_owner_initiated_to_applications',
+    sql: `
+      ALTER TABLE applications ADD COLUMN IF NOT EXISTS owner_initiated BOOLEAN DEFAULT false;
+    `,
+  },
 ];
 
 /**
