@@ -8,8 +8,28 @@ const config: Config = {
   ],
   theme: {
     extend: {
+      colors: {
+        ink: "#121A2C",
+        brand: {
+          DEFAULT: "#3D3D7B",
+          deep: "#1E1E4A",
+          mid: "#5C5C9A",
+          soft: "#EEEDF7",
+        },
+        gold: {
+          DEFAULT: "#F9A825",
+          soft: "#FFF4D6",
+        },
+      },
       fontFamily: {
-        sans: ["var(--font-dm)", "system-ui", "sans-serif"],
+        sans: ["var(--font-jakarta)", "system-ui", "sans-serif"],
+      },
+      boxShadow: {
+        lift: "0 24px 60px -24px rgba(30, 30, 74, 0.35)",
+        phone: "0 40px 80px -20px rgba(10, 10, 30, 0.55)",
+      },
+      maxWidth: {
+        site: "72rem",
       },
     },
   },

@@ -4,17 +4,25 @@
 
 :root {
   --jobtree: #3d3d7b;
+  --jobtree-deep: #1e1e4a;
+  --gold: #f9a825;
 }
 
 html {
-  font-size: 18px;
+  scroll-behavior: smooth;
 }
 
 body {
-  @apply min-h-screen bg-slate-50 text-slate-900 antialiased;
+  @apply min-h-screen bg-[#F7F8FC] text-ink antialiased;
 }
 
-/* Larger tap targets for low-literacy / mobile-first users */
+.grid-fade {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
 .safe-bottom {
   padding-bottom: max(1rem, env(safe-area-inset-bottom));
 }

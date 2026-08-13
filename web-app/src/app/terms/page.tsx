@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { LegalArticle } from "@/components/LegalArticle";
-import { PageShell } from "@/components/PageShell";
 import { termsSections } from "@/lib/legal";
 import { site } from "@/lib/site";
 
@@ -11,13 +10,11 @@ export const metadata: Metadata = {
 
 export default function TermsPage() {
   return (
-    <PageShell>
-      <LegalArticle
-        eyebrow="Legal"
-        title="Terms and Conditions"
-        subtitle={`Owned and operated by ${site.legalName}`}
-        sections={termsSections}
-      />
-    </PageShell>
+    <LegalArticle
+      eyebrow="Legal"
+      title="Terms and Conditions"
+      subtitle={`Owned and operated by ${site.legalName}`}
+      sections={termsSections}
+    />
   );
 }

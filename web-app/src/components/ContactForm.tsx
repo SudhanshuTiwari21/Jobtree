@@ -52,6 +52,7 @@ export function ContactForm() {
           <option>Salon owner support</option>
           <option>Job seeker support</option>
           <option>Privacy / account deletion</option>
+          <option>Early access / notify me</option>
           <option>Partnerships</option>
         </select>
       </label>
@@ -67,7 +68,7 @@ export function ContactForm() {
       </label>
       <button
         type="submit"
-        className="rounded-xl bg-[#3D3D7B] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#333366]"
+        className="rounded-2xl bg-brand px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-deep"
       >
         Email support
       </button>
