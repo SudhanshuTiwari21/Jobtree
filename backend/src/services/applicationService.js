@@ -158,7 +158,7 @@ class ApplicationService {
           salonName: row.salon_name,
           salonVerificationStatus: row.salon_verification_status || 'unverified',
           salonPhotoUrls: photosBySalon.get(row.salon_id) || [],
-          // Never expose salon phone to seekers — calls go through Twilio masking.
+          // Never expose salon phone to seekers - calls go through Twilio masking.
         },
       })),
       total: parseInt(countResult.rows[0].count),

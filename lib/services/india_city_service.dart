@@ -11,7 +11,7 @@ class IndiaCityService {
 
   List<String>? _cache;
 
-  /// Offline / API-failure fallback — expanded Indian cities for salon hiring.
+  /// Offline / API-failure fallback - expanded Indian cities for salon hiring.
   static const List<String> kFallbackCities = [
     'Agra', 'Ahmedabad', 'Ajmer', 'Akola', 'Aligarh', 'Allahabad', 'Ambala', 'Amravati', 'Amritsar',
     'Anand', 'Asansol', 'Aurangabad', 'Bangalore', 'Bareilly', 'Belgaum', 'Bhavnagar', 'Bhilai',
@@ -27,7 +27,7 @@ class IndiaCityService {
     'Vadodara', 'Varanasi', 'Vijayawada', 'Visakhapatnam', 'Warangal',
   ];
 
-  /// Clears in-memory cache (e.g. after logout — optional).
+  /// Clears in-memory cache (e.g. after logout - optional).
   void clearCache() => _cache = null;
 
   /// Always returns English city names for storage / API filters.

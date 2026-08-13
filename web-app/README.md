@@ -1,6 +1,6 @@
 # Jobtree Web (Next.js)
 
-Production-oriented web client for the Jobtree API — phone OTP login, job seeker & salon owner flows, applications, interviews, masked calls, notifications, and owner support tickets.
+Production-oriented web client for the Jobtree API - phone OTP login, job seeker & salon owner flows, applications, interviews, masked calls, notifications, and owner support tickets.
 
 ## Behaviour notes
 
@@ -13,7 +13,7 @@ Production-oriented web client for the Jobtree API — phone OTP login, job seek
 ```bash
 cd web-app
 cp .env.example .env.local
-# Edit NEXT_PUBLIC_API_URL — e.g. http://localhost:3000 or your EC2 / HTTPS URL (no trailing /api)
+# Edit NEXT_PUBLIC_API_URL - e.g. http://localhost:3000 or your EC2 / HTTPS URL (no trailing /api)
 npm install
 npm run dev
 ```
@@ -33,4 +33,4 @@ Large tap targets, bilingual **English + Hindi** hints on primary screens, minim
 
 ## API mapping
 
-All requests use `NEXT_PUBLIC_API_URL` + `/api/...` — same REST surface as the Flutter app (`auth`, `seeker`, `jobs`, `owner`, `calls`, `notifications`, `salon`, `support`).
+All requests use `NEXT_PUBLIC_API_URL` + `/api/...` - same REST surface as the Flutter app (`auth`, `seeker`, `jobs`, `owner`, `calls`, `notifications`, `salon`, `support`).

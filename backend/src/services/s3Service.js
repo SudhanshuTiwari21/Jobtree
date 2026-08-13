@@ -19,7 +19,7 @@ class S3Service {
           secretAccessKey: config.aws.secretAccessKey,
         },
         // Default WHEN_SUPPORTED adds checksum headers to PutObject; presigned URLs
-        // then require the uploader to send those headers — plain HTTP PUT from mobile does not.
+        // then require the uploader to send those headers - plain HTTP PUT from mobile does not.
         requestChecksumCalculation: 'WHEN_REQUIRED',
       });
       logger.info('S3 client initialized');
@@ -64,7 +64,7 @@ class S3Service {
     }
 
     // Presigned PUT must not require headers the mobile client does not send.
-    // (Metadata becomes x-amz-meta-* and is part of the signature — missing → 403.)
+    // (Metadata becomes x-amz-meta-* and is part of the signature - missing → 403.)
     // Salon id is already in the object key: salons/{salonId}/...
     const command = new PutObjectCommand({
       Bucket: this.bucket,

@@ -1,6 +1,6 @@
 # Testing Without Twilio and Firebase Config
 
-**Short answer: Yes — the app is ready for testing** without configuring Twilio (SMS OTP + calls) or Firebase. Core flows work; only real SMS, real calls, and push notifications are disabled or stubbed.
+**Short answer: Yes - the app is ready for testing** without configuring Twilio (SMS OTP + calls) or Firebase. Core flows work; only real SMS, real calls, and push notifications are disabled or stubbed.
 
 ---
 
@@ -53,9 +53,9 @@ JWT_SECRET=your-secret-at-least-32-characters-long
 
 Optional when you go live:
 
-- **Twilio** — SMS OTP and masked calls (see `backend/.env.example` and `ENV_REFERENCE.md`).
-- **AWS S3** — profile photo upload.
-- **Firebase** on the backend — push from server (if used).
+- **Twilio** - SMS OTP and masked calls (see `backend/.env.example` and `ENV_REFERENCE.md`).
+- **AWS S3** - profile photo upload.
+- **Firebase** on the backend - push from server (if used).
 
 ---
 
@@ -66,7 +66,7 @@ Optional when you go live:
 | App starts | ✅ | ✅ | ✅ |
 | Login (OTP) | ✅ (OTP in server logs) | ❌ real SMS | ✅ |
 | Jobs, applications, candidates | ✅ | If API works | ✅ |
-| Real SMS / calls | ❌ | Need Twilio | — |
-| Push | — | — | ❌ |
+| Real SMS / calls | ❌ | Need Twilio | - |
+| Push | - | - | ❌ |
 
 For day-to-day testing, use **`NODE_ENV=development`** and read OTPs from the backend terminal. Add Twilio for production SMS and calls.

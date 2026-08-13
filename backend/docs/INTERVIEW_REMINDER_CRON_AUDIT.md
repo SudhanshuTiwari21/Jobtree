@@ -1,4 +1,4 @@
-# Interview Reminder Cron — Validation Audit
+# Interview Reminder Cron - Validation Audit
 
 **Reviewed:** Implementation in `interviewReminderService.js`, `interviewReminderCron.js`, `server.js`, `migrate.js`.
 
@@ -18,7 +18,7 @@
 
 | Check | Status | Detail |
 |-------|--------|--------|
-| Schedule correct | ✔ | `SCHEDULE = '*/10 * * * *'` — every 10 minutes. |
+| Schedule correct | ✔ | `SCHEDULE = '*/10 * * * *'` - every 10 minutes. |
 | Job starts on server boot | ✔ | `interviewReminderCron.start()` called inside `app.listen(PORT, () => { ... })` in `server.js`. |
 | Graceful stop | ✔ | `interviewReminderCron.stop()` called in `gracefulShutdown` before closing DB pool. |
 
@@ -79,7 +79,7 @@
 | Check | Status | Detail |
 |-------|--------|--------|
 | Query does not rely on full table scan only | ✔ | Indexes exist on `interview_status` and `interview_scheduled_at` (partial). Planner can use these to restrict rows. |
-| Cron does not block server | ✔ | `cron.schedule(..., async () => { await interviewReminderService.run(); })` — async; node-cron does not block the event loop. |
+| Cron does not block server | ✔ | `cron.schedule(..., async () => { await interviewReminderService.run(); })` - async; node-cron does not block the event loop. |
 
 ---
 

@@ -10,8 +10,8 @@
 
 Open inbound:
 
-- **22** — SSH (restrict to your IP if possible).
-- **3000** — Node API (or only **80/443** if you terminate TLS at Nginx and proxy to `127.0.0.1:3000`).
+- **22** - SSH (restrict to your IP if possible).
+- **3000** - Node API (or only **80/443** if you terminate TLS at Nginx and proxy to `127.0.0.1:3000`).
 
 ## First deploy on a new Ubuntu instance
 
@@ -33,10 +33,10 @@ Replace `YOUR_PUBLIC_IP` (e.g. `13.201.127.250`) and the path to your **`.pem`**
 
 The script ships your **local** `backend/.env` inside the tarball. Before deploy, set at least:
 
-- `DATABASE_URL` — Neon (or Postgres) reachable from EC2.
-- `JWT_SECRET` — strong secret in production.
+- `DATABASE_URL` - Neon (or Postgres) reachable from EC2.
+- `JWT_SECRET` - strong secret in production.
 - `NODE_ENV=production` when you are live.
-- `BASE_URL` or `TWILIO_WEBHOOK_BASE_URL` — use your public API URL if you use Twilio webhooks.
+- `BASE_URL` or `TWILIO_WEBHOOK_BASE_URL` - use your public API URL if you use Twilio webhooks.
 
 ## PM2 on reboot
 

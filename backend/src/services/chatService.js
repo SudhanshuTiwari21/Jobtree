@@ -18,7 +18,7 @@ class ChatService {
 
   /**
    * @param {'owner'|'seeker'} userType
-   * @param {string} userId — salon id (owner) or seeker id
+   * @param {string} userId - salon id (owner) or seeker id
    * @returns {{ role: 'owner'|'seeker', row: object }}
    */
   async assertParticipant(applicationId, userType, userId) {
@@ -112,7 +112,7 @@ class ChatService {
   }
 
   /**
-   * Owner thread list — prefer conversations with messages; still include
+   * Owner thread list - prefer conversations with messages; still include
    * shortlisted+ applications so Call/Chat unlocks appear as chat threads.
    */
   async listThreadsForSalon(salonId) {
@@ -150,7 +150,7 @@ class ChatService {
       return r.rows;
     } catch (err) {
       logger.error('listThreadsForSalon failed:', err.message);
-      // Fallback without LATERAL (older Postgres) — still return something usable.
+      // Fallback without LATERAL (older Postgres) - still return something usable.
       const r = await db.query(
         `SELECT
            a.id AS "applicationId",

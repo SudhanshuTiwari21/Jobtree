@@ -247,7 +247,7 @@ router.get(
 
     let result;
     if (showAll || city || role) {
-      // Explicit browse / filtered search — honor exact filters
+      // Explicit browse / filtered search - honor exact filters
       const filterCity = showAll ? (city || null) : (city || seeker.city || null);
       const filterRole = showAll ? (role || null) : (role || seeker.preferred_role || null);
       result = await jobService.searchJobs({
@@ -257,7 +257,7 @@ router.get(
         offset: parseInt(offset, 10),
       });
     } else {
-      // Personalized home feed — nearby cities + profile-based ranking
+      // Personalized home feed - nearby cities + profile-based ranking
       let prefs = {};
       try {
         prefs = await seekerService.getPreferences(req.seekerId);
@@ -346,7 +346,7 @@ router.get(
 /**
  * @route   GET /api/seeker/applications/:applicationId/interview
  * @desc    Get interview details for a specific application
- * @access  Protected (Seeker — must own the application)
+ * @access  Protected (Seeker - must own the application)
  */
 router.get(
   '/applications/:applicationId/interview',

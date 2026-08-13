@@ -4,7 +4,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import '../../app_responsive.dart';
 import '../../theme/jobtree_theme.dart';
 
-/// Elevated card with subtle press feedback — use across lists and profile rows.
+/// Elevated card with subtle press feedback - use across lists and profile rows.
 class JobtreeCard extends StatefulWidget {
   final Widget child;
   final EdgeInsetsGeometry? padding;

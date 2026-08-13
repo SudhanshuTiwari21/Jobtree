@@ -72,12 +72,12 @@ Options are limited because Apple only allows proper device installs via the Dev
 
 | Scenario | Possible without paid account? |
 |----------|--------------------------------|
-| TestFlight (iOS) | ❌ No — needs Apple Developer ($99/year) |
-| Play internal/closed testing (Android) | ❌ No — needs Google Play Developer ($25) |
+| TestFlight (iOS) | ❌ No - needs Apple Developer ($99/year) |
+| Play internal/closed testing (Android) | ❌ No - needs Google Play Developer ($25) |
 | Share **Android APK** for direct install | ✅ Yes |
 | Firebase App Distribution (Android APK) | ✅ Yes |
 | Run on **iOS Simulator** | ✅ Yes |
 | Run on **your own iPhone** (free provisioning) | ✅ Yes (with limits) |
-| Send build to **other people’s iPhones** | ❌ No — need Apple Developer |
+| Send build to **other people’s iPhones** | ❌ No - need Apple Developer |
 
 So: you **can** generate and use a **TestFlight-style workflow** only after you have the **Apple Developer Program**. Without it, you can still build an **Android APK** and share it for testing, and run the app on the **iOS Simulator** or **your own iPhone** with free provisioning.

@@ -274,7 +274,7 @@ class ReelService {
       score += 2 * Math.log1p(Number(row.view_count) || 0);
       score += 3 * Math.log1p(Number(row.share_count) || 0);
 
-      // Recency — strong fresh boost, decays over ~10 days
+      // Recency - strong fresh boost, decays over ~10 days
       const ageDays = Math.max(0, (now - new Date(row.created_at).getTime()) / 86400000);
       score += Math.max(0, 25 - ageDays * 2.5);
 
@@ -299,7 +299,7 @@ class ReelService {
       if (viewer.userType === 'seeker' && row.author_type === 'owner') score += 6;
       if (viewer.userType === 'seeker' && row.author_type === 'seeker') score += 4;
 
-      // Freshness of exposure — unseen ranks far above seen (infinite-scroll recycle)
+      // Freshness of exposure - unseen ranks far above seen (infinite-scroll recycle)
       if (row.seen) score -= 40;
       else score += 18;
 

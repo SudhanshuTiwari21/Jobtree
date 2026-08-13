@@ -114,7 +114,7 @@ class OTPSenderService {
 
   logToConsole(sanitizedPhone, otp, countryDigits, smsAppHash = null) {
     if (config.env === 'production') {
-      logger.error('SECURITY: Production OTP with console provider — SMS not delivered');
+      logger.error('SECURITY: Production OTP with console provider - SMS not delivered');
       return;
     }
 

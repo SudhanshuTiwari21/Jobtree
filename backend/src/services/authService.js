@@ -162,7 +162,7 @@ class AuthService {
   }
 
   /**
-   * Unified login — checks both salon and seeker profiles.
+   * Unified login - checks both salon and seeker profiles.
    * Returns ownerExists + seekerExists so the client can route immediately.
    */
   async unifiedLogin(phoneNumber, countryCode = '+91') {

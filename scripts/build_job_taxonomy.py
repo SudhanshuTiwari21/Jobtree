@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build assets/data/job_taxonomy.json — run from repo root: python3 scripts/build_job_taxonomy.py"""
+"""Build assets/data/job_taxonomy.json - run from repo root: python3 scripts/build_job_taxonomy.py"""
 from __future__ import annotations
 
 import json
@@ -29,7 +29,7 @@ def C(cid: str, en: str, hi: str, pairs: list[tuple[str, str]]) -> dict:
     }
 
 
-# Unisex Hairstylist — full list from spec (EN + HI)
+# Unisex Hairstylist - full list from spec (EN + HI)
 UNISEX = C(
     "unisex_hairstylist",
     "Unisex Hairstylist",

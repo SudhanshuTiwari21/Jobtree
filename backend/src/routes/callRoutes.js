@@ -27,7 +27,7 @@ const handleValidationErrors = (req, res, next) => {
 /**
  * @route   POST /api/calls/initiate/:applicationId
  * @desc    Initiate a masked call to a candidate
- * @access  Protected (Salon owner — must own the job)
+ * @access  Protected (Salon owner - must own the job)
  *
  * Rules:
  *   - Application status must be 'shortlisted' or 'interview'
@@ -54,8 +54,8 @@ router.post(
     res.status(201).json({
       success: true,
       message: result.isDryRun
-        ? 'Call session created (dry-run mode — Twilio not configured)'
-        : 'Opening dialer — call the Jobtree number to connect (masked)',
+        ? 'Call session created (dry-run mode - Twilio not configured)'
+        : 'Opening dialer - call the Jobtree number to connect (masked)',
       ...result,
     });
   })
@@ -64,7 +64,7 @@ router.post(
 /**
  * @route   POST /api/calls/seeker/initiate/:applicationId
  * @desc    Seeker initiates a masked call to the salon owner for their application
- * @access  Protected (Seeker — must own the application)
+ * @access  Protected (Seeker - must own the application)
  */
 router.post(
   '/seeker/initiate/:applicationId',
@@ -84,8 +84,8 @@ router.post(
     res.status(201).json({
       success: true,
       message: result.isDryRun
-        ? 'Call session created (dry-run mode — Twilio not configured)'
-        : 'Opening dialer — call the Jobtree number to connect (masked)',
+        ? 'Call session created (dry-run mode - Twilio not configured)'
+        : 'Opening dialer - call the Jobtree number to connect (masked)',
       ...result,
     });
   })
@@ -116,7 +116,7 @@ router.get(
   })
 );
 
-// ===================== TWILIO WEBHOOKS (Public — called by Twilio) =====================
+// ===================== TWILIO WEBHOOKS (Public - called by Twilio) =====================
 
 /**
  * @route   POST /api/calls/webhook/inbound
@@ -141,7 +141,7 @@ router.post(
 
 /**
  * @route   POST /api/calls/webhook/connect/:sessionId
- * @desc    Legacy Twilio webhook — kept for older configs.
+ * @desc    Legacy Twilio webhook - kept for older configs.
  * @access  Public (Twilio calls this URL)
  */
 router.post(
@@ -160,7 +160,7 @@ router.post(
 
 /**
  * @route   POST /api/calls/webhook/connect-owner/:sessionId
- * @desc    Twilio webhook — called when seeker picks up. Bridges call to owner.
+ * @desc    Twilio webhook - called when seeker picks up. Bridges call to owner.
  * @access  Public (Twilio calls this URL)
  */
 router.post(
@@ -179,7 +179,7 @@ router.post(
 
 /**
  * @route   POST /api/calls/webhook/status/:sessionId
- * @desc    Twilio status callback — updates call status and duration
+ * @desc    Twilio status callback - updates call status and duration
  * @access  Public (Twilio calls this URL)
  *
  * Twilio POST body includes: CallStatus, CallDuration, CallSid, etc.

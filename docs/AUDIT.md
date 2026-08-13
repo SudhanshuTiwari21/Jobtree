@@ -1,11 +1,11 @@
-# Jobtree — Implementation Audit
+# Jobtree - Implementation Audit
 
 **Last updated:** From codebase review.  
 **Scope:** Backend (Node/Express/PostgreSQL), Flutter app (iOS/Android).
 
 ---
 
-## 1. Backend — Fully Implemented
+## 1. Backend - Fully Implemented
 
 | Area | What's done |
 |------|-------------|
@@ -18,14 +18,14 @@
 | **Calls (Twilio)** | Initiate masked call; webhooks (connect, status); call_sessions; rate limit (3 calls/candidate/day). |
 | **Push notifications** | FCM via `pushService.js`: device register/unregister, sendNotification (throttle, retry, token deactivation), logging to `push_notification_log`. Triggers: new_application, shortlisted, interview, hired, rejected, interview_scheduled, interview_rescheduled. |
 | **In-app notifications (owner)** | `notifications` table, preferences, get/list, mark read, read-all. Stored per salon. |
-| **Notification read API** | GET /notifications, unread-count, PATCH :id/read, read-all — work for both owner and seeker (from `push_notification_log`). |
+| **Notification read API** | GET /notifications, unread-count, PATCH :id/read, read-all - work for both owner and seeker (from `push_notification_log`). |
 | **Support** | Create ticket (owner), get support config (phone/WhatsApp from env). Owner-only. |
 | **Seeker** | Profile, preferences, job feed, apply, applications list, interview details. |
 | **Database** | Migrations for salons, jobs, applications, application_status_logs, interview_events, call_sessions, notifications, notification_preferences, push_tokens, user_devices, push_notification_log, support_tickets, analytics_events, seeker_*, otp_requests, refresh_tokens, salon_media, etc. |
 
 ---
 
-## 2. Backend — Placeholders / Partial / Missing
+## 2. Backend - Placeholders / Partial / Missing
 
 | Item | Status | Notes |
 |------|--------|------|
@@ -42,7 +42,7 @@
 
 ---
 
-## 3. Flutter — Fully Implemented
+## 3. Flutter - Fully Implemented
 
 | Area | What's done |
 |------|-------------|
@@ -57,18 +57,18 @@
 
 ---
 
-## 4. Flutter — Placeholders / Missing
+## 4. Flutter - Placeholders / Missing
 
 | Location / feature | Issue |
 |--------------------|--------|
-| **Seeker app bar notification bell** | `onPressed: () {}` — no navigation to notification center. |
+| **Seeker app bar notification bell** | `onPressed: () {}` - no navigation to notification center. |
 | **Owner bottom nav: Candidates / Chat** | Tapping “Candidates” or “Chat” (when has candidates) does nothing; TODO: “Navigate to candidates/chat”. CandidateListScreen is only reached via job card “View Job”. |
-| **Onboarding “Continue” (one step)** | `// TODO: Navigate to next step` — button does not advance flow. |
-| **Improve Job flow** | `// TODO: Navigate to job details` — one place not wired. |
+| **Onboarding “Continue” (one step)** | `// TODO: Navigate to next step` - button does not advance flow. |
+| **Improve Job flow** | `// TODO: Navigate to job details` - one place not wired. |
 | **Photo picker** | `// TODO: Implement photo picker` (e.g. seeker or profile). |
 | **Profile completion navigation** | `// TODO: Implement profile completion navigation`. |
 | **Owner profile** | Several TODOs: upload photo, edit profile flow, progressive edit, photo upload, verification flow, pricing/plans, edit salon details; “Check actual status” for some status; “Placeholder for photos (TODO: Load actual photos from S3)”. |
-| **Deep link (one screen)** | `// TODO: Handle deep link navigation` — may be redundant with PushNotificationService. |
+| **Deep link (one screen)** | `// TODO: Handle deep link navigation` - may be redundant with PushNotificationService. |
 | **Email** | `// TODO: Open email client` (e.g. support). |
 | **Firebase** | `firebase_options.dart` is a stub until `flutterfire configure` is run. |
 
@@ -78,18 +78,18 @@
 
 | Category | Implemented | Placeholder / Missing |
 |----------|-------------|------------------------|
-| **Auth (OTP, JWT, roles)** | ✅ | — |
-| **Jobs & applications** | ✅ | — |
+| **Auth (OTP, JWT, roles)** | ✅ | - |
+| **Jobs & applications** | ✅ | - |
 | **Interviews (schedule, reschedule, complete)** | ✅ | Interview reminder (owner + cron) |
 | **Calls (Twilio masking)** | ✅ | Call analytics, premium/unlimited |
-| **Push (FCM, triggers, device, log)** | ✅ | — |
+| **Push (FCM, triggers, device, log)** | ✅ | - |
 | **Owner in-app notifications** | ✅ | Old push path in notificationService is stub |
 | **Support (tickets, config)** | ✅ (owner) | Seeker support, real config source |
 | **Owner app (jobs, candidates, profile, support)** | ✅ | Nav Candidates/Chat, profile TODOs, S3 photos in UI |
 | **Seeker app (feed, apply, applications, profile)** | ✅ | Notification bell, photo picker |
 | **Onboarding / profile / verification** | Partial | Several “next step” / verification / pricing TODOs |
 | **Analytics** | Minimal (notification events only) | No dashboard, no call/job/application analytics |
-| **Cron / background** | — | Interview reminder job |
+| **Cron / background** | - | Interview reminder job |
 
 ---
 

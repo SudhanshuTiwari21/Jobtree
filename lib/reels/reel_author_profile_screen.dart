@@ -202,7 +202,7 @@ class _ReelAuthorProfileScreenState extends State<ReelAuthorProfileScreen> {
                   children: [
                     _stat('${_reels.length}', _t('Posts', 'पोस्ट')),
                     _stat('$_totalLikes', _t('Likes', 'लाइक्स')),
-                    _stat(widget.author.city ?? '—', _t('City', 'शहर'), small: true),
+                    _stat(widget.author.city ?? '-', _t('City', 'शहर'), small: true),
                   ],
                 ),
               ),

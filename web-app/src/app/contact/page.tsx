@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { ContactForm } from "@/components/ContactForm";
 import { DownloadButton } from "@/components/DownloadButton";
-import { Inner, PageHero, PageShell, SurfaceCard } from "@/components/PageShell";
+import { PageHero } from "@/components/PageHero";
+import { Inner, PageShell, SurfaceCard } from "@/components/PageShell";
 import { site } from "@/lib/site";
 
 export const metadata: Metadata = {

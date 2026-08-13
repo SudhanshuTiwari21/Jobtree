@@ -109,7 +109,7 @@ export const query = async (text, params) => {
       // Retry transient connection errors with a short backoff
       if (isTransientDbError(error) && attempt < maxAttempts) {
         logger.warn(
-          `Transient DB error (attempt ${attempt}/${maxAttempts}, ${duration}ms): ${error.message} — retrying`
+          `Transient DB error (attempt ${attempt}/${maxAttempts}, ${duration}ms): ${error.message} - retrying`
         );
         await sleep(150 * attempt);
         continue;

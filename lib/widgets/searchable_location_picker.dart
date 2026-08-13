@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../services/india_city_service.dart';
 
-/// Searchable location/city picker — collapses after selection.
+/// Searchable location/city picker - collapses after selection.
 class SearchableLocationPicker extends StatefulWidget {
   final List<String> cities;
   final String? selected;

@@ -226,7 +226,7 @@ class InterviewService {
 
     logger.info(`Interview completed: app=${applicationId}`);
 
-    // TODO: triggerNotification(app.seeker_id, 'interview_reminder') — prompt owner to hire/reject
+    // TODO: triggerNotification(app.seeker_id, 'interview_reminder') - prompt owner to hire/reject
 
     return this._formatInterview(updateResult.rows[0]);
   }

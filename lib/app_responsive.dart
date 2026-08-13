@@ -20,7 +20,7 @@ class AppResponsive {
     return 12;
   }
 
-  /// Max content width inside [horizontalPadding] — keeps text and cards readable on large screens.
+  /// Max content width inside [horizontalPadding] - keeps text and cards readable on large screens.
   static double contentInnerMaxWidth(double screenWidth) {
     final pad = horizontalPadding(screenWidth);
     final available = math.max(0.0, screenWidth - 2 * pad);
@@ -318,7 +318,7 @@ class ResponsiveTripleRow extends StatelessWidget {
   }
 }
 
-/// Label on the left, value on the right — stacks on very narrow phones.
+/// Label on the left, value on the right - stacks on very narrow phones.
 class ResponsiveLabelValueRow extends StatelessWidget {
   final Widget label;
   final Widget value;

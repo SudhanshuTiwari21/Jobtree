@@ -3,7 +3,7 @@ import config from '../config/index.js';
 import logger from '../utils/logger.js';
 
 /**
- * Call Masking Service — dialer + Twilio proxy
+ * Call Masking Service - dialer + Twilio proxy
  *
  * Flow (replaces double-ring click-to-call):
  * 1. User taps Call in the app

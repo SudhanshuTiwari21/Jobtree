@@ -355,7 +355,7 @@ class _SeekerJobDetailScreenState extends State<SeekerJobDetailScreen> {
     final roleLabel = _roleLabel(_job, _taxonomy, hi);
     final skills = _job.skills;
     final skillText = skills.isEmpty
-        ? '—'
+        ? '-'
         : skills.map((s) => _taxonomy?.compoundLabel(s, hi) ?? s).join(', ');
     final desc = ShiftTimingMeta.stripMeta(_job.description ?? '');
     final showApply = !widget.hideApplyButton && !_job.hasApplied;
@@ -452,7 +452,7 @@ class _SeekerJobDetailScreenState extends State<SeekerJobDetailScreen> {
                     _row(hi ? 'शिफ्ट का समय' : 'Shift timing', _shiftLabel(hi)!),
                   if (_job.weeklyOff.isNotEmpty)
                     _row(hi ? 'साप्ताहिक अवकाश' : 'Weekly off', weekly),
-                  // Accommodation is shown only as a facilities chip when present — no separate row.
+                  // Accommodation is shown only as a facilities chip when present - no separate row.
                   if (desc.isNotEmpty) _row(hi ? 'विवरण' : 'Description', desc),
                   if (facilities.isNotEmpty) ...[
                     const SizedBox(height: 4),

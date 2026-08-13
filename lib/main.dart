@@ -212,7 +212,7 @@ String jobtreeRoleDisplayLabel({
   final custom = customRoleName?.trim();
   if (custom != null && custom.isNotEmpty) return custom;
   final role = jobRole?.trim() ?? '';
-  if (role.isEmpty) return '—';
+  if (role.isEmpty) return '-';
   return taxonomy?.categoryLabel(role, hindi) ??
       JobTaxonomyCatalog.toTitleCase(role.replaceAll('_', ' '));
 }
@@ -470,7 +470,7 @@ class JobtreeSplitLogoIcon extends StatelessWidget {
   }
 }
 
-/// Icon + TM + Jobtree wordmark — scales proportionally on all screen widths.
+/// Icon + TM + Jobtree wordmark - scales proportionally on all screen widths.
 class JobtreeSplashLogo extends StatelessWidget {
   /// Optional vertical offsets for splash merge animation (icon up, text down).
   final double iconOffsetY;
@@ -584,7 +584,7 @@ class _SplashScreenState extends State<SplashScreen>
       final savedLang = await loadSavedLanguage();
 
       if (token != null && token.isNotEmpty) {
-        // User is authenticated — determine where to go
+        // User is authenticated - determine where to go
         final role = await authService.getUserRole();
 
         if (role == 'seeker') {
@@ -950,7 +950,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               ),
             ),
 
-            // Language — full-width tappable row below carousel
+            // Language - full-width tappable row below carousel
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
               child: JobtreeLanguagePicker(
@@ -1366,8 +1366,8 @@ class AppLocalizations {
   String get callSecure => language == Language.hindi ? 'कॉल (सुरक्षित)' : 'Call (Secure)';
   String get connecting => language == Language.hindi ? 'कनेक्ट हो रहा है...' : 'Connecting...';
   String get callInitiated => language == Language.hindi
-      ? 'डायलर खुल रहा है — जॉबट्री नंबर पर कॉल करें (नंबर छिपा रहेगा)'
-      : 'Opening dialer — call the Jobtree number (your number stays masked)';
+      ? 'डायलर खुल रहा है - जॉबट्री नंबर पर कॉल करें (नंबर छिपा रहेगा)'
+      : 'Opening dialer - call the Jobtree number (your number stays masked)';
   String get callFailed => language == Language.hindi ? 'कॉल नहीं हो सकी' : 'Call could not be connected';
   String get callLimitReached => language == Language.hindi ? 'आज की कॉल सीमा पूरी हो गई' : 'Daily call limit reached';
   String get callOnlyShortlisted => language == Language.hindi ? 'सिर्फ शॉर्टलिस्ट या इंटरव्यू उम्मीदवारों को कॉल कर सकते हैं' : 'Can only call shortlisted or interview candidates';
@@ -1423,8 +1423,8 @@ class AppLocalizations {
       : 'Your profile is {p}% complete';
   String get addMissingDetails =>
       language == Language.hindi
-          ? 'बेहतर कैंडिडेट पाने के लिए और जॉब डिटेल्स डालें — नीचे वाले बटन से एग्जैक्ट मैच होगा'
-          : 'Add more job details to get better candidates — use the button below for an exact match';
+          ? 'बेहतर कैंडिडेट पाने के लिए और जॉब डिटेल्स डालें - नीचे वाले बटन से एग्जैक्ट मैच होगा'
+          : 'Add more job details to get better candidates - use the button below for an exact match';
   String get ownerLiveJobsHeader =>
       language == Language.hindi ? 'आपकी पोस्ट की हुई लाइव जॉब्स' : 'Your posted live jobs';
   String get completeNow =>
@@ -1450,11 +1450,11 @@ class AppLocalizations {
   String get browseCandidatesHint =>
       language == Language.hindi
           ? 'जॉब टाइप या शहर से फ़िल्टर लगाकर खोजें।'
-          : 'Browse all job seekers on the app — filter by job type or city.';
+          : 'Browse all job seekers on the app - filter by job type or city.';
   String get appliedForJobLabel => language == Language.hindi ? 'जॉब' : 'Job';
   String get chat => language == Language.hindi ? 'चैट' : 'Chat';
   String get profile => language == Language.hindi ? 'प्रोफ़ाइल' : 'Profile';
-  /// Bottom tab label — distinct from [editProfile] action on the screen.
+  /// Bottom tab label - distinct from [editProfile] action on the screen.
   String get ownerSalonTab => language == Language.hindi ? 'मेरा प्रोफ़ाइल' : 'My profile';
   String get tapToEditProfile =>
       language == Language.hindi ? 'बदलने के लिए टैप करें' : 'Tap to edit';
@@ -1666,7 +1666,7 @@ class AppLocalizations {
 
   // ========== SEEKER FLOW STRINGS ==========
   String get createYourProfile => language == Language.hindi ? 'अपनी प्रोफ़ाइल बनाएं' : 'Create your Profile';
-  String get createProfileSubtext => language == Language.hindi ? 'तेज़ ऑनबोर्डिंग — सिर्फ ज़रूरी जानकारी' : 'Quick onboarding — only essentials';
+  String get createProfileSubtext => language == Language.hindi ? 'तेज़ ऑनबोर्डिंग - सिर्फ ज़रूरी जानकारी' : 'Quick onboarding - only essentials';
   String get yourFullName => language == Language.hindi ? 'पूरा नाम *' : 'Full Name *';
   String get enterFullName => language == Language.hindi ? 'अपना पूरा नाम दर्ज करें' : 'Enter your full name';
   String get selectGender => language == Language.hindi ? 'लिंग *' : 'Gender *';
@@ -3632,7 +3632,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
     _localizations = AppLocalizations(widget.selectedLanguage);
   }
 
-  /// "I Want Job" — uses existing authenticated session (no new OTP).
+  /// "I Want Job" - uses existing authenticated session (no new OTP).
   /// Switches to seeker token, checks profile, and routes accordingly.
   Future<void> _handleIWantJob() async {
     if (_isLoading) return;
@@ -5287,7 +5287,7 @@ class IgAvatar extends StatelessWidget {
   }
 }
 
-/// Swipeable photo carousel with page dots — the media area of a feed post.
+/// Swipeable photo carousel with page dots - the media area of a feed post.
 class IgPhotoCarousel extends StatefulWidget {
   final List<String> photoUrls;
   final double aspectRatio;
@@ -6111,7 +6111,7 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
   void _handleSeekerDeepLink(PushDeepLink link) {
     if (!mounted) return;
     if (link.path.startsWith('reels')) {
-      // Reels are hidden from the seeker experience — deep link falls back to home.
+      // Reels are hidden from the seeker experience - deep link falls back to home.
       setState(() => _selectedTab = 0);
       return;
     }
@@ -6859,7 +6859,7 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
 
   Future<void> _chatHomeJob(SeekerJobItem job, int index) async {
     if (!job.callChatUnlocked) {
-      // Chat only after shortlist — apply alone does not unlock chat.
+      // Chat only after shortlist - apply alone does not unlock chat.
       return;
     }
     String? applicationId = job.applicationId;
@@ -7369,11 +7369,11 @@ class _SeekerHomeScreenState extends State<SeekerHomeScreen> {
             _buildCompletionCard(),
             const SizedBox(height: 12),
             _buildSeekerMediaCard(p),
-            // Reels are hidden from the seeker experience — my-reels section removed.
+            // Reels are hidden from the seeker experience - my-reels section removed.
           ],
           const SizedBox(height: 24),
 
-          // Info cards — order: Job type → Skills → rest
+          // Info cards - order: Job type → Skills → rest
           _profileRow(Icons.schedule_outlined, _localizations.seekerJobTypeLabel, _seekerJobTypeLabel(p?.jobType)),
           GestureDetector(
             onTap: (p?.skills ?? []).isEmpty
@@ -8063,7 +8063,7 @@ class _SeekerEnhanceProfileScreenState extends State<SeekerEnhanceProfileScreen>
       });
     }
     _initSkillBundles();
-    // Do NOT strip skills on open — that wiped taxonomy skills when role was
+    // Do NOT strip skills on open - that wiped taxonomy skills when role was
     // legacy / mismatched. Skills are only filtered when the user changes role.
     _cities = List<String>.from(IndiaCityService.kFallbackCities);
     _loadCitiesIntoState();
@@ -8905,7 +8905,7 @@ class _SeekerEnhanceProfileScreenState extends State<SeekerEnhanceProfileScreen>
               const SizedBox(height: 8),
               Text(
                 widget.selectedLanguage == Language.hindi
-                    ? 'कुल अनुभव (साल) — ${_experienceYears.round()}'
+                    ? 'कुल अनुभव (साल) - ${_experienceYears.round()}'
                     : 'Total experience (years): ${_experienceYears.round()}',
                 style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
               ),
@@ -13397,7 +13397,7 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
   List<Job> _jobs = [];
   bool _isLoading = true;
   bool _profileBannerDismissed = false;
-  int _selectedFilterTab = 0; // legacy — home no longer uses pipeline tabs
+  int _selectedFilterTab = 0; // legacy - home no longer uses pipeline tabs
   String _candidatePipelineFilter = 'all';
   int _selectedBottomNavIndex = 0; // 0: Home, 1: Candidates, 2: Chat, 3: Profile (reels hidden)
   String? _pendingFocusReelId;
@@ -13503,7 +13503,7 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
   void _navigateFromDeepLink(PushDeepLink link) {
     if (!mounted) return;
     if (link.path.startsWith('reels')) {
-      // Reels hidden for this release — land on home.
+      // Reels hidden for this release - land on home.
       setState(() => _selectedBottomNavIndex = 0);
       return;
     }
@@ -13633,7 +13633,7 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
         break;
       }
     } catch (_) {
-      // Keep default title on lookup failure — chat still opens fine.
+      // Keep default title on lookup failure - chat still opens fine.
     }
     if (!mounted) return;
     await Navigator.of(context).push(
@@ -13864,7 +13864,7 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
   }
 
   Widget _buildOwnerTabBody(bool hasCandidates) {
-    // Show Profile tab if selected (index 3 — reels tab removed)
+    // Show Profile tab if selected (index 3 - reels tab removed)
     if (_selectedBottomNavIndex == 3) {
       return Scaffold(
         backgroundColor: JobtreeColors.surface,
@@ -15220,7 +15220,7 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
 
   String _seekerRoleLabel(Map<String, dynamic> seeker) {
     final role = seeker['preferredRole']?.toString() ?? '';
-    if (role.isEmpty) return '—';
+    if (role.isEmpty) return '-';
     final hi = _currentLanguage == Language.hindi;
     final skills = (seeker['skills'] as List?)
             ?.map((e) => e.toString())
@@ -15249,7 +15249,7 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
   }
 
   Widget _buildOwnerSeekerTile(Map<String, dynamic> seeker) {
-    final name = seeker['fullName']?.toString() ?? '—';
+    final name = seeker['fullName']?.toString() ?? '-';
     final seekerCity = seeker['city']?.toString() ?? '';
     final roleLabel = _seekerRoleLabel(seeker);
     final photo = seeker['profilePhotoUrl']?.toString() ?? '';
@@ -15411,7 +15411,7 @@ class _JobOwnerHomeScreenState extends State<JobOwnerHomeScreen> {
   }
 
   Widget _buildOwnerSeekerGridCard(Map<String, dynamic> seeker) {
-    final name = seeker['fullName']?.toString() ?? '—';
+    final name = seeker['fullName']?.toString() ?? '-';
     final seekerCity = seeker['city']?.toString() ?? '';
     final roleLabel = _seekerRoleLabel(seeker);
     final photo = seeker['profilePhotoUrl']?.toString() ?? '';
@@ -15663,9 +15663,9 @@ class _ApplicationChatHubState extends State<_ApplicationChatHub> with WidgetsBi
       } else if (r.errorCode == 'UNAUTHORIZED') {
         msg = _hi ? 'कृपया दोबारा लॉग इन करें' : 'Please log in again';
       } else if (r.errorCode == 'TIMEOUT') {
-        msg = _hi ? 'समय समाप्त — नीचे खींचकर रिफ्रेश करें' : 'Timed out — pull to refresh';
+        msg = _hi ? 'समय समाप्त - नीचे खींचकर रिफ्रेश करें' : 'Timed out - pull to refresh';
       } else if (msg.toLowerCase().contains('failed to load conversation')) {
-        msg = _hi ? 'चैट लोड नहीं हो सकी — फिर कोशिश करें' : 'Could not load conversations — try again';
+        msg = _hi ? 'चैट लोड नहीं हो सकी - फिर कोशिश करें' : 'Could not load conversations - try again';
       }
       setState(() {
         _error = msg;
@@ -16401,7 +16401,7 @@ class _OwnerSeekerProfileScreenState extends State<OwnerSeekerProfileScreen> {
       });
       return;
     }
-    // No application yet — show Shortlist only (do NOT auto-connect / auto-shortlist).
+    // No application yet - show Shortlist only (do NOT auto-connect / auto-shortlist).
     if (mounted) setState(() => _loadingApp = false);
   }
 
@@ -16450,7 +16450,7 @@ class _OwnerSeekerProfileScreenState extends State<OwnerSeekerProfileScreen> {
 
   Future<void> _shortlistCandidate() async {
     if (_applicationId == null) {
-      // Explore profile with no application — shortlist creates the link.
+      // Explore profile with no application - shortlist creates the link.
       final ok = await _ensureOwnerConnection();
       if (!ok || !mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -16476,7 +16476,7 @@ class _OwnerSeekerProfileScreenState extends State<OwnerSeekerProfileScreen> {
       case 'any':
         return _hi ? 'कोई भी' : 'Any';
       default:
-        return raw?.trim().isNotEmpty == true ? raw!.trim() : '—';
+        return raw?.trim().isNotEmpty == true ? raw!.trim() : '-';
     }
   }
 
@@ -16494,14 +16494,14 @@ class _OwnerSeekerProfileScreenState extends State<OwnerSeekerProfileScreen> {
         return _hi ? 'कोई भी' : 'Any';
       default:
         final v = (raw ?? '').trim();
-        if (v.isEmpty) return '—';
+        if (v.isEmpty) return '-';
         return v.replaceAll('_', ' ');
     }
   }
 
   String _roleLabel() {
     final role = widget.seeker['preferredRole']?.toString() ?? '';
-    if (role.isEmpty) return '—';
+    if (role.isEmpty) return '-';
     return widget.taxonomy?.categoryLabel(role, _hi) ??
         JobTaxonomyCatalog.toTitleCase(role.replaceAll('_', ' '));
   }
@@ -16516,7 +16516,7 @@ class _OwnerSeekerProfileScreenState extends State<OwnerSeekerProfileScreen> {
         jobMap?['jobRole']?.toString() ??
         _application?['jobRole']?.toString() ??
         '';
-    if (role.isEmpty) return '—';
+    if (role.isEmpty) return '-';
     return widget.taxonomy?.categoryLabel(role, _hi) ??
         JobTaxonomyCatalog.toTitleCase(role.replaceAll('_', ' '));
   }
@@ -16527,14 +16527,14 @@ class _OwnerSeekerProfileScreenState extends State<OwnerSeekerProfileScreen> {
         jobMap?['location']?.toString() ??
         _application?['jobLocation']?.toString() ??
         '';
-    if (raw.isEmpty) return '—';
+    if (raw.isEmpty) return '-';
     return IndiaCityService.displayLabel(raw, hindi: _hi);
   }
 
   String _fmtSalary(dynamic v) {
-    if (v == null) return '—';
+    if (v == null) return '-';
     final n = v is num ? v.toDouble() : double.tryParse(v.toString());
-    if (n == null) return '—';
+    if (n == null) return '-';
     if (n >= 1000) return '₹${(n / 1000).toStringAsFixed(0)}K';
     return '₹${n.toStringAsFixed(0)}';
   }
@@ -17133,7 +17133,7 @@ class _OwnerSeekerProfileScreenState extends State<OwnerSeekerProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final name = widget.seeker['fullName']?.toString() ?? '—';
+    final name = widget.seeker['fullName']?.toString() ?? '-';
     final photo = widget.seeker['profilePhotoUrl']?.toString() ?? '';
     final skills = (widget.seeker['skills'] as List<dynamic>? ?? []).map((e) => e.toString()).toList();
     final skillText = skills.isEmpty
@@ -17148,7 +17148,7 @@ class _OwnerSeekerProfileScreenState extends State<OwnerSeekerProfileScreen> {
     final portfolio = widget.seeker['workPortfolioUrls'] as List<dynamic>? ?? [];
     final cityRaw = widget.seeker['city']?.toString().trim() ?? '';
     final cityLabel = cityRaw.isEmpty
-        ? '—'
+        ? '-'
         : IndiaCityService.displayLabel(cityRaw, hindi: _hi);
 
     return Scaffold(
@@ -17875,7 +17875,7 @@ class _CandidateListScreenState extends State<CandidateListScreen> {
 
   String _applicantRoleLabel(Map<String, dynamic> seeker) {
     final role = seeker['preferredRole']?.toString() ?? '';
-    if (role.isEmpty) return '—';
+    if (role.isEmpty) return '-';
     final hi = widget.selectedLanguage == Language.hindi;
     return _taxonomy?.categoryLabel(role, hi) ??
         JobTaxonomyCatalog.toTitleCase(role.replaceAll('_', ' '));
@@ -17932,7 +17932,7 @@ class _CandidateListScreenState extends State<CandidateListScreen> {
 
   Widget _buildApplicantGridCard(Map<String, dynamic> application) {
     final seeker = _normalizeSeeker(Map<String, dynamic>.from(application['seeker'] as Map? ?? {}));
-    final name = seeker['fullName']?.toString() ?? '—';
+    final name = seeker['fullName']?.toString() ?? '-';
     final city = seeker['city']?.toString() ?? '';
     final status = application['status']?.toString() ?? 'applied';
     final photo = seeker['profilePhotoUrl']?.toString() ?? '';
@@ -20594,7 +20594,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   Text(
                     _currentLanguage == Language.hindi
                         ? 'आधार / पहचान और व्यापार प्रमाण (GST, लाइसेंस, फोटो या PDF) अपलोड करें।'
-                        : 'Upload ID (Aadhaar) and business proof (GST, license — photo or PDF).',
+                        : 'Upload ID (Aadhaar) and business proof (GST, license - photo or PDF).',
                     style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
                   ),
                   const SizedBox(height: 12),
@@ -22015,7 +22015,7 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
       final response = await _apiService.getSupportConfig();
       if (response.success && response.data != null) {
         setState(() {
-          // Canonical support contacts — do not trust stale API/env values.
+          // Canonical support contacts - do not trust stale API/env values.
           _supportPhone = JobtreeLegalContent.supportPhoneTel;
           _whatsappNumber = JobtreeLegalContent.supportPhoneTel;
           _whatsappMessage = response.data!['whatsappMessage']?.toString() ??

@@ -4,7 +4,7 @@ import 'reel_models.dart';
 import 'reels_api.dart';
 import 'reels_feed_screen.dart';
 
-/// Instagram-style saved reels collection — grid of bookmarked posts.
+/// Instagram-style saved reels collection - grid of bookmarked posts.
 class SavedReelsScreen extends StatefulWidget {
   final String languageCode;
   final bool isSalonOwner;

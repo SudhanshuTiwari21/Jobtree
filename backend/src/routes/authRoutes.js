@@ -97,7 +97,7 @@ router.post(
       });
     }
 
-    // Job seeker login — issue seeker JWT directly
+    // Job seeker login - issue seeker JWT directly
     if (role === 'seeker') {
       const seekerResult = await authService.seekerLoginOrSignup(phoneNumber, countryCode);
       return res.status(200).json({
@@ -113,7 +113,7 @@ router.post(
       });
     }
 
-    // Unified login — always returns ownerExists + seekerExists (salon JWT)
+    // Unified login - always returns ownerExists + seekerExists (salon JWT)
     const authResult = await authService.unifiedLogin(phoneNumber, countryCode);
 
     res.status(200).json({

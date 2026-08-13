@@ -40,7 +40,7 @@ const NOIDA_JOBS = [
     salaryMax: 28000,
     workType: 'full_time',
     experience: 'fresher_ok',
-    description: 'Beautician for facials, cleanup, and waxing — training can be provided.',
+    description: 'Beautician for facials, cleanup, and waxing - training can be provided.',
   },
   {
     role: 'makeup_artist',
@@ -60,7 +60,7 @@ const NOIDA_JOBS = [
     salaryMax: 30000,
     workType: 'part_time',
     experience: 'fresher_ok',
-    description: 'Nail desk — gel polish, extensions, and nail art.',
+    description: 'Nail desk - gel polish, extensions, and nail art.',
   },
   {
     role: 'front_desk_receptionist',
@@ -80,7 +80,7 @@ const NOIDA_JOBS = [
     salaryMax: 30000,
     workType: 'full_time',
     experience: 'fresher_ok',
-    description: 'General hair stylist (legacy role) — cuts and basic services.',
+    description: 'General hair stylist (legacy role) - cuts and basic services.',
   },
   {
     role: 'massage_therapist',

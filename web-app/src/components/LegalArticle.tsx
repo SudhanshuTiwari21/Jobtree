@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { LegalSection } from "@/lib/legal";
-import { Inner, PageEyebrow, PageShell, SurfaceCard } from "./PageShell";
+import { PageHero } from "./PageHero";
+import { Inner, PageShell, SurfaceCard } from "./PageShell";
 
 export function LegalArticle({
   eyebrow,
@@ -15,14 +16,7 @@ export function LegalArticle({
 }) {
   return (
     <PageShell>
-      <section className="relative overflow-hidden bg-brand-deep text-white">
-        <div className="pointer-events-none absolute inset-0 grid-fade opacity-60" />
-        <Inner className="relative z-10 py-16 md:py-20">
-          <PageEyebrow>{eyebrow}</PageEyebrow>
-          <h1 className="mt-5 max-w-3xl text-4xl font-bold tracking-tight md:text-5xl">{title}</h1>
-          <p className="mt-4 text-sm text-white/60">{subtitle}</p>
-        </Inner>
-      </section>
+      <PageHero eyebrow={eyebrow} title={title} subtitle={subtitle} />
       <Inner className="py-12 md:py-16">
         <SurfaceCard>
           <div className="space-y-8 text-sm leading-7 text-slate-700">

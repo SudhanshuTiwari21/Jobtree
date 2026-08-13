@@ -178,7 +178,7 @@ class _ApplicationChatScreenState extends State<ApplicationChatScreen> {
       } catch (_) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(_t('Send failed — check connection', 'भेजने में त्रुटि'))),
+            SnackBar(content: Text(_t('Send failed - check connection', 'भेजने में त्रुटि'))),
           );
         }
       }
@@ -198,7 +198,7 @@ class _ApplicationChatScreenState extends State<ApplicationChatScreen> {
   }
 
   String get _peerName {
-    // title is usually "Salon · Role" — take the first segment as the peer name.
+    // title is usually "Salon · Role" - take the first segment as the peer name.
     final parts = widget.title.split('·');
     final name = parts.first.trim();
     return name.isEmpty ? widget.title.trim() : name;

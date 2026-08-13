@@ -1156,7 +1156,7 @@ class ApiService {
     }
   }
 
-  /// Apply to a job — returns application payload when successful.
+  /// Apply to a job - returns application payload when successful.
   Future<ApiResponse<Map<String, dynamic>>> applyToJob(String jobId) async {
     try {
       final headers = await _getHeaders(requireAuth: true);
@@ -1205,7 +1205,7 @@ class ApiService {
     return patch('/seeker/preferences', body: data, requireAuth: true);
   }
 
-  /// Public job details (description/skills/etc.) — used as a fallback to
+  /// Public job details (description/skills/etc.) - used as a fallback to
   /// hydrate a "thin" job map (e.g. from an older applications payload).
   /// Only works while the job is still active; safe to ignore failures.
   Future<ApiResponse<Map<String, dynamic>>> getPublicJobDetails(String jobId) async {
@@ -1277,7 +1277,7 @@ class ApiService {
     } on SocketException {
       return ApiResponse.error('No internet connection', errorCode: 'NETWORK_ERROR');
     } on TimeoutException {
-      return ApiResponse.error('Chat is taking too long — pull to refresh', errorCode: 'TIMEOUT');
+      return ApiResponse.error('Chat is taking too long - pull to refresh', errorCode: 'TIMEOUT');
     } catch (e) {
       return ApiResponse.error('Could not load chat: ${e.toString()}', errorCode: 'UNKNOWN_ERROR');
     }

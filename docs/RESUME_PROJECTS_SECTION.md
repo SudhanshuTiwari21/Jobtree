@@ -1,12 +1,12 @@
-# Resume — Projects Section (JobTree)
+# Resume - Projects Section (JobTree)
 
 Use the content below in your **Projects** section. Copy the bullet format or the paragraph version depending on your resume style.
 
 ---
 
-## JobTree — Salon Hiring Platform (Full-Stack)
+## JobTree - Salon Hiring Platform (Full-Stack)
 
-**Role:** Full-Stack Developer (or Backend / Mobile — pick one)  
+**Role:** Full-Stack Developer (or Backend / Mobile - pick one)  
 **Tech:** Flutter (iOS/Android), Node.js, Express, PostgreSQL (Neon), AWS S3, Firebase Cloud Messaging, JWT, Twilio  
 **Duration:** [Add your dates, e.g. Jan 2024 – Present]
 

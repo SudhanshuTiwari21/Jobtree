@@ -11,7 +11,7 @@ export function ContactForm() {
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
-    const subject = encodeURIComponent(`Jobtree website: ${topic} — ${name || "Website visitor"}`);
+    const subject = encodeURIComponent(`Jobtree website: ${topic} - ${name || "Website visitor"}`);
     const body = encodeURIComponent(
       `Name: ${name}\nEmail: ${email}\nTopic: ${topic}\n\n${message}`,
     );
@@ -68,7 +68,7 @@ export function ContactForm() {
       </label>
       <button
         type="submit"
-        className="rounded-2xl bg-brand px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-deep"
+        className="btn-shine relative overflow-hidden rounded-2xl bg-brand px-5 py-3 text-sm font-semibold text-white transition hover:-translate-y-0.5 hover:bg-brand-deep hover:shadow-lift"
       >
         Email support
       </button>

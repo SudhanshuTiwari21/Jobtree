@@ -315,7 +315,7 @@ class JobService {
           ...this._formatJob(row),
           salonName: row.salon_name,
           ownerName: row.owner_name,
-          // Never expose salon phone to seekers — calls go through Twilio masking.
+          // Never expose salon phone to seekers - calls go through Twilio masking.
           salonVerificationStatus: row.salon_verification_status || 'unverified',
           salonPhotoUrls: photosBySalon.get(row.salon_id) || [],
         })),
@@ -442,13 +442,13 @@ class JobService {
       scored.sort((a, b) => b.score - a.score);
 
       // Home feed: only jobs that match the seeker's job type (and preferred cities when set).
-      // Do not fall back to "all active jobs" — that made home look identical to browse-all.
+      // Do not fall back to "all active jobs" - that made home look identical to browse-all.
       let matched = scored;
       if (preferredRole) {
         matched = matched.filter(({ row }) => {
           const jobRole = (row.job_role || '').trim();
           if (jobRole && jobRole === preferredRole) return true;
-          // Taxonomy compound skills: categoryId/skill — treat category prefix as role match
+          // Taxonomy compound skills: categoryId/skill - treat category prefix as role match
           let jobSkills = [];
           try {
             jobSkills = typeof row.skills === 'string' ? JSON.parse(row.skills) : (row.skills || []);
@@ -500,7 +500,7 @@ class JobService {
           ...this._formatJob(row),
           salonName: row.salon_name,
           ownerName: row.owner_name,
-          // Never expose salon phone to seekers — calls go through Twilio masking.
+          // Never expose salon phone to seekers - calls go through Twilio masking.
           salonVerificationStatus: row.salon_verification_status || 'unverified',
           salonPhotoUrls: photosBySalon.get(row.salon_id) || [],
         })),

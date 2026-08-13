@@ -17,7 +17,7 @@ const handleValidationErrors = (req, res, next) => {
 };
 
 // ---------------------------------------------------------------------------
-// Media upload (raw binary) — returns the stored URL to attach to a reel
+// Media upload (raw binary) - returns the stored URL to attach to a reel
 // ---------------------------------------------------------------------------
 router.post(
   '/media/upload',

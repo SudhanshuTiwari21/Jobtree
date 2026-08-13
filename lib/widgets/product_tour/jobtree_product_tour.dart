@@ -40,7 +40,7 @@ class JobtreeProductTour {
           key: profileNavKey,
           title: hindi ? 'मेरा प्रोफ़ाइल' : 'Your profile',
           body: hindi
-              ? 'प्रोफ़ाइल पूरी करें — बेहतर jobs मिलने की संभावना बढ़ती है।'
+              ? 'प्रोफ़ाइल पूरी करें - बेहतर jobs मिलने की संभावना बढ़ती है।'
               : 'Complete your profile to get matched with better jobs.',
         ),
       ],

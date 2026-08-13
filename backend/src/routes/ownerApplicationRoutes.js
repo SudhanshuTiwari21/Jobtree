@@ -112,7 +112,7 @@ router.get(
 /**
  * @route   GET /api/owner/jobs/:jobId/applications
  * @desc    Get all candidates (applications) for a specific job
- * @access  Protected (Salon owner — must own the job)
+ * @access  Protected (Salon owner - must own the job)
  *
  * Query params:
  *   - status (optional): filter by application status
@@ -157,7 +157,7 @@ router.get(
 /**
  * @route   PATCH /api/owner/applications/:applicationId/status
  * @desc    Update a candidate's application status
- * @access  Protected (Salon owner — must own the job this application belongs to)
+ * @access  Protected (Salon owner - must own the job this application belongs to)
  *
  * Body: { status: "shortlisted" | "interview" | "rejected" | "hired" }
  *

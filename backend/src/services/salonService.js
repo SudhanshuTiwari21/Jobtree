@@ -11,21 +11,21 @@ class SalonService {
   /**
    * Calculate salon profile completion percentage based on weighted sections
    * 
-   * A. Basic Identity — 30% (FOUNDATION)
+   * A. Basic Identity - 30% (FOUNDATION)
    *    - Phone number (verified): 10%
    *    - Salon name: 10%
    *    - City / Location: 10%
    * 
-   * B. Trust & Visuals — 30% (CONVERSION DRIVER)
+   * B. Trust & Visuals - 30% (CONVERSION DRIVER)
    *    - Profile photo OR salon logo: 10%
    *    - At least 2 salon photos: 10%
    *    - Owner / Manager name: 10%
    * 
-   * C. Business Credibility — 20% (OPTIONAL, HIGH QUALITY)
+   * C. Business Credibility - 20% (OPTIONAL, HIGH QUALITY)
    *    - Salon policies / working hours: 10%
    *    - KYC document uploaded: 10%
    * 
-   * D. Job Readiness Signals — 20% (QUALITY BOOST)
+   * D. Job Readiness Signals - 20% (QUALITY BOOST)
    *    - At least 1 active job posted: 10%
    *    - Job details ≥ 60% complete: 10%
    * 
@@ -37,57 +37,57 @@ class SalonService {
   calculateCompletionPercent(salon, jobStats = { hasActiveJob: false, hasJobWith60Percent: false }, photoCount = 0) {
     let completion = 0;
 
-    // A. Basic Identity — 30%
-    // Phone number (verified) — 10%
+    // A. Basic Identity - 30%
+    // Phone number (verified) - 10%
     if (salon.phone_number) {
       completion += 10;
     }
 
-    // Salon name — 10%
+    // Salon name - 10%
     if (salon.salon_name && salon.salon_name.trim().length > 0) {
       completion += 10;
     }
 
-    // City / Location — 10%
+    // City / Location - 10%
     if (salon.city && salon.city.trim().length > 0) {
       completion += 10;
     }
 
-    // B. Trust & Visuals — 30%
-    // Profile photo OR salon logo — 10%
+    // B. Trust & Visuals - 30%
+    // Profile photo OR salon logo - 10%
     // Check if has primary media (logo/profile photo)
     if (salon.has_media && photoCount > 0) {
       completion += 10;
     }
 
-    // At least 2 salon photos — 10%
+    // At least 2 salon photos - 10%
     if (photoCount >= 2) {
       completion += 10;
     }
 
-    // Owner / Manager name — 10%
+    // Owner / Manager name - 10%
     if (salon.owner_name && salon.owner_name.trim().length > 0) {
       completion += 10;
     }
 
-    // C. Business Credibility — 20% (OPTIONAL)
-    // Salon policies / working hours — 10%
+    // C. Business Credibility - 20% (OPTIONAL)
+    // Salon policies / working hours - 10%
     if (salon.has_policies) {
       completion += 10;
     }
 
-    // KYC document uploaded — 10%
+    // KYC document uploaded - 10%
     if (salon.has_verification_docs) {
       completion += 10;
     }
 
-    // D. Job Readiness Signals — 20%
-    // At least 1 active job posted — 10%
+    // D. Job Readiness Signals - 20%
+    // At least 1 active job posted - 10%
     if (jobStats.hasActiveJob) {
       completion += 10;
     }
 
-    // Job details ≥ 60% complete — 10%
+    // Job details ≥ 60% complete - 10%
     if (jobStats.hasJobWith60Percent) {
       completion += 10;
     }

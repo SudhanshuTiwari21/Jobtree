@@ -9,7 +9,7 @@ import 'saved_reels_screen.dart';
 
 /// Instagram-Reels-style vertical feed shared by seekers and owners.
 ///
-/// [onAuthorTap] lets the host (main.dart) decide what opening an author does —
+/// [onAuthorTap] lets the host (main.dart) decide what opening an author does -
 /// e.g. an owner connects + opens the seeker's profile to hire/chat/schedule.
 class ReelsFeedScreen extends StatefulWidget {
   final bool isSalonOwner;
@@ -258,7 +258,7 @@ class _ReelsFeedScreenState extends State<ReelsFeedScreen> {
                   await _api.report(reel.id, e.key);
                   if (mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text(_t('Thanks — we\'ll review this.', 'धन्यवाद — हम इसकी समीक्षा करेंगे।'))),
+                      SnackBar(content: Text(_t('Thanks - we\'ll review this.', 'धन्यवाद - हम इसकी समीक्षा करेंगे।'))),
                     );
                   }
                 },
@@ -376,7 +376,7 @@ class _ReelsFeedScreenState extends State<ReelsFeedScreen> {
 }
 
 // ---------------------------------------------------------------------------
-// Single reel page (media + overlays + action rail) — shared with profile viewer
+// Single reel page (media + overlays + action rail) - shared with profile viewer
 // ---------------------------------------------------------------------------
 class ReelSlide extends StatelessWidget {
   final Reel reel;

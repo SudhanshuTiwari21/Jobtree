@@ -51,7 +51,7 @@ async function run() {
     }
   } catch (error) {
     logger.error('Interview reminder service run error:', error.message);
-    // Do not throw — cron must not crash the process
+    // Do not throw - cron must not crash the process
   }
 }
 

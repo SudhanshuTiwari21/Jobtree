@@ -8,7 +8,7 @@ import logger from '../utils/logger.js';
  *   CONFIRM=WIPE_ALL_DATA node src/database/wipe_all_data.js
  *
  * Optional:
- *   ALLOW_PRODUCTION=1  — required when NODE_ENV=production
+ *   ALLOW_PRODUCTION=1  - required when NODE_ENV=production
  */
 
 async function countRows(client) {
@@ -82,7 +82,7 @@ async function wipeAllData() {
     const after = await countRows(client);
     logger.info(`After wipe: ${after.total} rows remaining`);
     if (after.total !== 0) {
-      throw new Error(`Wipe incomplete — ${after.total} rows still present`);
+      throw new Error(`Wipe incomplete - ${after.total} rows still present`);
     }
     logger.info('✓ Database wiped clean. Tables and schema preserved.');
   } finally {

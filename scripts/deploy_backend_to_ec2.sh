@@ -7,7 +7,7 @@
 #   ./scripts/deploy_backend_to_ec2.sh ubuntu@13.201.127.250 ./Admin.pem --bootstrap
 #
 # Requires:
-#   - backend/.env present locally (copied into the tarball — never commit .env)
+#   - backend/.env present locally (copied into the tarball - never commit .env)
 #   - Security group: TCP 22 (SSH), 3000 (API) or 80/443 if you use Nginx
 
 set -euo pipefail
@@ -38,7 +38,7 @@ ARCHIVE="/tmp/jobtree-backend-deploy-$$.tar.gz"
 REMOTE_ARCHIVE="jobtree-backend-deploy.tar.gz"
 
 if [[ ! -f "$BACKEND/.env" ]]; then
-  echo "Missing $BACKEND/.env — create it before deploy (DATABASE_URL, JWT_SECRET, etc.)."
+  echo "Missing $BACKEND/.env - create it before deploy (DATABASE_URL, JWT_SECRET, etc.)."
   exit 1
 fi
 

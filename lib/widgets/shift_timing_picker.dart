@@ -170,7 +170,7 @@ class ShiftTimingPicker extends StatelessWidget {
 
   static const _primary = Color(0xFF3D3D7B);
 
-  /// Common salon shift slots — shown as plain text in one dropdown each.
+  /// Common salon shift slots - shown as plain text in one dropdown each.
   static final List<String> timeSlots = [
     for (final mer in ['AM', 'PM'])
       for (final h in [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])

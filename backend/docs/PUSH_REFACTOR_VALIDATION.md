@@ -1,4 +1,4 @@
-# Push Notification Refactor — Validation Report
+# Push Notification Refactor - Validation Report
 
 **Scope:** Backend only.  
 **Checks:** Single push service, logging, token invalidation, non-blocking, throttling, deep link, Firebase init.
@@ -11,7 +11,7 @@
 |-------|--------|
 | Grep for `sendPushNotification` | **No matches** in codebase. |
 | Grep for `getActivePushTokens` | **No matches** (stub helper removed). |
-| `notificationService` usage | Only `createNotification`, `getPreferences`, `updatePreferences`, `registerPushToken` — no push delivery. |
+| `notificationService` usage | Only `createNotification`, `getPreferences`, `updatePreferences`, `registerPushToken` - no push delivery. |
 
 **✔ Clean:** Stub removed; no references to `sendPushNotification`.
 
@@ -21,10 +21,10 @@
 
 | Call site | Usage |
 |-----------|--------|
-| `applicationService.js` | `pushService.sendNotification(salonId, 'owner', …)` — new_application. |
-| `ownerApplicationService.js` | `pushService.sendNotification(seekerId, 'seeker', …)` — shortlisted, interview, hired, rejected. |
-| `interviewService.js` | `pushService.sendNotification(seekerId, 'seeker', …)` — interview_scheduled, interview_rescheduled. |
-| `interviewReminderService.js` | `pushService.sendNotification(salonId, 'owner', …)` — interview_reminder. |
+| `applicationService.js` | `pushService.sendNotification(salonId, 'owner', …)` - new_application. |
+| `ownerApplicationService.js` | `pushService.sendNotification(seekerId, 'seeker', …)` - shortlisted, interview, hired, rejected. |
+| `interviewService.js` | `pushService.sendNotification(seekerId, 'seeker', …)` - interview_scheduled, interview_rescheduled. |
+| `interviewReminderService.js` | `pushService.sendNotification(salonId, 'owner', …)` - interview_reminder. |
 | `notificationService.js` | `pushService.sendNotification(salonId, 'owner', …)` for CANDIDATE_APPLIED, CANDIDATE_REPLIED, INTERVIEW_REMINDER. |
 | `notificationRoutes.js` | `pushService` for getNotifications, getUnreadCount, markAsRead, markAllAsRead (read API, not send). |
 | `deviceRoutes.js` | `pushService` for registerDevice, unregisterDevice, deactivateAllDevicesForUser. |
@@ -124,5 +124,5 @@
 
 ## Result
 
-**✔ Clean architecture** — No blocking issues or minor improvements required for the audited items.  
+**✔ Clean architecture** - No blocking issues or minor improvements required for the audited items.  
 Push refactor is validated: single push path, logging, token handling, non-blocking behavior, throttling, deep link, and one-time Firebase init all match the intended design.
