@@ -92,9 +92,10 @@ class SupportService {
   async getSupportConfig() {
     // In production, this could come from database or env vars
     return {
-      supportPhone: process.env.SUPPORT_PHONE || '+91-1800-XXX-XXXX',
-      whatsappNumber: process.env.WHATSAPP_SUPPORT || '+91-9876543210',
+      supportPhone: process.env.SUPPORT_PHONE || '+919149067934',
+      whatsappNumber: process.env.WHATSAPP_SUPPORT || '+919149067934',
       whatsappMessage: 'Hi, I need help with JobTree',
+      supportEmail: process.env.SUPPORT_EMAIL || 'support@jobtree.org.in',
     };
   }
 }

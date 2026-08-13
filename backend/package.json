@@ -11,7 +11,8 @@
     "lint": "eslint src/",
     "db:migrate": "node src/database/migrate.js",
     "db:seed": "node src/database/seed.js",
-    "db:reset": "node src/database/reset.js"
+    "db:reset": "node src/database/reset.js",
+    "db:wipe": "node src/database/wipe_all_data.js"
   },
   "keywords": [
     "jobtree",

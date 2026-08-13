@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../data/job_taxonomy_catalog.dart';
+import '../theme/jobtree_theme.dart';
 
 /// Searchable job-type picker: collapses after selection; one accordion open at a time.
+/// Alternating theme colors on section bars; no legacy "earlier job types" section.
 class JobTypeFilterPicker extends StatefulWidget {
   final bool hindi;
   final JobTaxonomyCatalog taxonomy;
@@ -30,6 +32,9 @@ class _JobTypeFilterPickerState extends State<JobTypeFilterPicker> {
   final ScrollController _scrollController = ScrollController();
   final Map<String, GlobalKey> _sectionKeys = {};
 
+  static const _barA = Color(0xFF3D3D7B);
+  static const _barB = Color(0xFFF9A825);
+
   @override
   void dispose() {
     _scrollController.dispose();
@@ -50,9 +55,6 @@ class _JobTypeFilterPickerState extends State<JobTypeFilterPicker> {
     for (final sec in widget.taxonomy.sections) {
       if (sec.categories.any((c) => c.id == catId)) return sec.id;
     }
-    if (JobTaxonomyCatalog.legacyCategoryLabel(catId, widget.hindi) != null) {
-      return 'legacy-roles';
-    }
     return null;
   }
 
@@ -62,14 +64,6 @@ class _JobTypeFilterPickerState extends State<JobTypeFilterPicker> {
     return c.labelEn.toLowerCase().contains(q) ||
         c.labelHi.toLowerCase().contains(q) ||
         c.id.toLowerCase().contains(q);
-  }
-
-  bool _legacyMatchesQuery(({String id, String labelEn, String labelHi}) legacy) {
-    final q = _query.trim().toLowerCase();
-    if (q.isEmpty) return true;
-    return legacy.labelEn.toLowerCase().contains(q) ||
-        legacy.labelHi.toLowerCase().contains(q) ||
-        legacy.id.toLowerCase().contains(q);
   }
 
   void _select(String? id) {
@@ -89,7 +83,7 @@ class _JobTypeFilterPickerState extends State<JobTypeFilterPicker> {
         if (ctx != null) {
           Scrollable.ensureVisible(
             ctx,
-            alignment: 0.05,
+            alignment: 0.02,
             duration: const Duration(milliseconds: 220),
             curve: Curves.easeOut,
           );
@@ -108,16 +102,19 @@ class _JobTypeFilterPickerState extends State<JobTypeFilterPicker> {
   Widget build(BuildContext context) {
     final hi = widget.hindi;
     final sections = widget.taxonomy.sections.where((s) => s.id != 'legacy_quick_roles').toList();
-    final legacyRoles = widget.taxonomy
-        .legacyFilterCategories()
-        .where(_legacyMatchesQuery)
-        .toList();
 
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade300),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: JobtreeColors.primary.withValues(alpha: 0.18)),
+        boxShadow: [
+          BoxShadow(
+            color: JobtreeColors.primary.withValues(alpha: 0.06),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -125,10 +122,19 @@ class _JobTypeFilterPickerState extends State<JobTypeFilterPicker> {
           Material(
             color: Colors.transparent,
             child: InkWell(
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
               onTap: () => setState(() => _panelOpen = !_panelOpen),
-              child: Padding(
+              child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      JobtreeColors.primary.withValues(alpha: 0.08),
+                      const Color(0xFFF9A825).withValues(alpha: 0.08),
+                    ],
+                  ),
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
+                ),
                 child: Row(
                   children: [
                     Expanded(
@@ -136,16 +142,16 @@ class _JobTypeFilterPickerState extends State<JobTypeFilterPicker> {
                         _summaryLabel,
                         style: TextStyle(
                           fontSize: 14,
-                          fontWeight: widget.selectedCategoryId != null ? FontWeight.w600 : FontWeight.w500,
+                          fontWeight: widget.selectedCategoryId != null ? FontWeight.w700 : FontWeight.w600,
                           color: widget.selectedCategoryId != null
-                              ? const Color(0xFF3D3D7B)
+                              ? JobtreeColors.primary
                               : const Color(0xFF121A2C),
                         ),
                       ),
                     ),
                     Icon(
                       _panelOpen ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
-                      color: Colors.grey.shade600,
+                      color: JobtreeColors.primary,
                     ),
                   ],
                 ),
@@ -155,7 +161,7 @@ class _JobTypeFilterPickerState extends State<JobTypeFilterPicker> {
           if (_panelOpen) ...[
             const Divider(height: 1),
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
               child: TextField(
                 decoration: InputDecoration(
                   hintText: hi ? 'जॉब टाइप खोजें…' : 'Search job type…',
@@ -170,105 +176,89 @@ class _JobTypeFilterPickerState extends State<JobTypeFilterPicker> {
               ),
             ),
             ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 300),
+              constraints: const BoxConstraints(maxHeight: 320),
               child: ListView(
                 controller: _scrollController,
                 shrinkWrap: true,
-                padding: EdgeInsets.zero,
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
                 children: [
                   ListTile(
                     dense: true,
-                    visualDensity: VisualDensity.compact,
-                    title: Text(widget.allTypesLabel, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+                    visualDensity: const VisualDensity(horizontal: 0, vertical: -2),
+                    title: Text(widget.allTypesLabel, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                     leading: Radio<String?>(
                       value: null,
                       groupValue: widget.selectedCategoryId,
-                      activeColor: const Color(0xFF3D3D7B),
+                      activeColor: JobtreeColors.primary,
                       onChanged: (_) => _select(null),
                     ),
                     onTap: () => _select(null),
                   ),
-                  const Divider(height: 1),
-                  ...sections.map((sec) {
+                  const SizedBox(height: 4),
+                  ...List.generate(sections.length, (i) {
+                    final sec = sections[i];
                     final children = sec.categories.where(_matchesQuery).toList();
                     if (_query.trim().isNotEmpty && children.isEmpty) return const SizedBox.shrink();
                     final expanded = _expandedSectionId == sec.id || _query.trim().isNotEmpty;
-                    return KeyedSubtree(
-                      key: _keyFor(sec.id),
-                      child: Theme(
-                        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-                        child: ExpansionTile(
-                          key: ValueKey('${sec.id}-$expanded'),
-                          initiallyExpanded: expanded,
-                          onExpansionChanged: (open) => _onSectionExpansion(sec.id, open),
-                          tilePadding: const EdgeInsets.symmetric(horizontal: 8),
-                          childrenPadding: EdgeInsets.zero,
-                          dense: true,
-                          visualDensity: VisualDensity.compact,
-                          title: Text(
-                            sec.labelFor(hi),
-                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF121A2C)),
-                          ),
-                          children: children
-                              .map(
-                                (c) => ListTile(
-                                  dense: true,
-                                  visualDensity: VisualDensity.compact,
-                                  contentPadding: const EdgeInsets.only(left: 20, right: 8),
-                                  title: Text(c.labelFor(hi), style: const TextStyle(fontSize: 12.5)),
-                                  leading: Radio<String?>(
-                                    value: c.id,
-                                    groupValue: widget.selectedCategoryId,
-                                    activeColor: const Color(0xFF3D3D7B),
-                                    onChanged: (_) => _select(c.id),
-                                  ),
-                                  onTap: () => _select(c.id),
+                    final barColor = i.isEven ? _barA : _barB;
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: KeyedSubtree(
+                        key: _keyFor(sec.id),
+                        child: Material(
+                          color: barColor.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(10),
+                          child: Theme(
+                            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                            child: ExpansionTile(
+                              key: ValueKey('${sec.id}-$expanded'),
+                              initiallyExpanded: expanded,
+                              onExpansionChanged: (open) => _onSectionExpansion(sec.id, open),
+                              tilePadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
+                              childrenPadding: EdgeInsets.zero,
+                              dense: true,
+                              visualDensity: const VisualDensity(horizontal: 0, vertical: -3),
+                              collapsedShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              leading: Container(
+                                width: 4,
+                                height: 28,
+                                decoration: BoxDecoration(
+                                  color: barColor,
+                                  borderRadius: BorderRadius.circular(4),
                                 ),
-                              )
-                              .toList(),
+                              ),
+                              title: Text(
+                                sec.labelFor(hi),
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: barColor,
+                                ),
+                              ),
+                              children: children
+                                  .map(
+                                    (c) => ListTile(
+                                      dense: true,
+                                      visualDensity: const VisualDensity(horizontal: 0, vertical: -3),
+                                      contentPadding: const EdgeInsets.only(left: 28, right: 8),
+                                      title: Text(c.labelFor(hi), style: const TextStyle(fontSize: 12.5)),
+                                      leading: Radio<String?>(
+                                        value: c.id,
+                                        groupValue: widget.selectedCategoryId,
+                                        activeColor: barColor,
+                                        onChanged: (_) => _select(c.id),
+                                      ),
+                                      onTap: () => _select(c.id),
+                                    ),
+                                  )
+                                  .toList(),
+                            ),
+                          ),
                         ),
                       ),
                     );
                   }),
-                  if (legacyRoles.isNotEmpty) ...[
-                    const Divider(height: 1),
-                    KeyedSubtree(
-                      key: _keyFor('legacy-roles'),
-                      child: Theme(
-                        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-                        child: ExpansionTile(
-                          key: const ValueKey('legacy-roles-tile'),
-                          initiallyExpanded: _expandedSectionId == 'legacy-roles' || _query.trim().isNotEmpty,
-                          onExpansionChanged: (open) => _onSectionExpansion('legacy-roles', open),
-                          tilePadding: const EdgeInsets.symmetric(horizontal: 8),
-                          childrenPadding: EdgeInsets.zero,
-                          dense: true,
-                          visualDensity: VisualDensity.compact,
-                          title: Text(
-                            hi ? 'पुराने जॉब टाइप' : 'Earlier job types',
-                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF121A2C)),
-                          ),
-                          children: legacyRoles
-                              .map(
-                                (c) => ListTile(
-                                  dense: true,
-                                  visualDensity: VisualDensity.compact,
-                                  contentPadding: const EdgeInsets.only(left: 20, right: 8),
-                                  title: Text(hi ? c.labelHi : c.labelEn, style: const TextStyle(fontSize: 12.5)),
-                                  leading: Radio<String?>(
-                                    value: c.id,
-                                    groupValue: widget.selectedCategoryId,
-                                    activeColor: const Color(0xFF3D3D7B),
-                                    onChanged: (_) => _select(c.id),
-                                  ),
-                                  onTap: () => _select(c.id),
-                                ),
-                              )
-                              .toList(),
-                        ),
-                      ),
-                    ),
-                  ],
                 ],
               ),
             ),

@@ -1,6 +1,7 @@
 import db from '../database/connection.js';
 import logger from '../utils/logger.js';
 import pushService from './pushService.js';
+import s3Service from './s3Service.js';
 
 class ApplicationService {
   /**
@@ -66,9 +67,10 @@ class ApplicationService {
       title: 'New application',
       body: 'A candidate applied to your job.',
       data: {
-        deepLink: `app://owner/job/${jobId}`,
+        deepLink: `app://owner/job/${jobId}?applicationId=${encodeURIComponent(String(applicationId))}`,
         jobId,
         applicationId: String(applicationId),
+        seekerId: seekerId ? String(seekerId) : '',
       },
     });
 
@@ -80,9 +82,12 @@ class ApplicationService {
    */
   async getBySeeker(seekerId, { limit = 20, offset = 0 } = {}) {
     const result = await db.query(
-      `SELECT a.*, j.job_role, j.custom_role_name, j.location, j.salary_min, j.salary_max,
-              j.work_type, j.experience, j.status as job_status,
-              s.salon_name, s.phone_number AS salon_phone
+      `SELECT a.*, j.id as job_id_full, j.job_role, j.custom_role_name, j.location, j.salary_min, j.salary_max,
+              j.work_type, j.experience, j.status as job_status, j.description, j.skills,
+              j.accommodation, j.preferred_gender, j.shift_type, j.weekly_off,
+              j.number_of_staff, j.facilities,
+              s.id as salon_id, s.salon_name, s.phone_number AS salon_phone,
+              s.verification_status as salon_verification_status
        FROM applications a
        JOIN jobs j ON a.job_id = j.id
        LEFT JOIN salons s ON j.salon_id = s.id
@@ -97,6 +102,30 @@ class ApplicationService {
       [seekerId]
     );
 
+    // Attach salon media (photos) similar to jobService's seeker-facing job listings.
+    const salonIds = [...new Set(result.rows.map((r) => r.salon_id).filter(Boolean))];
+    const photosBySalon = new Map();
+    const maxPhotosPerSalon = 12;
+    if (salonIds.length > 0) {
+      const mediaRes = await db.query(
+        `SELECT salon_id, media_url, is_primary, display_order
+         FROM salon_media
+         WHERE salon_id = ANY($1::uuid[])
+           AND media_type IN ('photo', 'logo')
+         ORDER BY salon_id, is_primary DESC, display_order ASC NULLS LAST`,
+        [salonIds]
+      );
+      for (const m of mediaRes.rows) {
+        const sid = m.salon_id;
+        if (!photosBySalon.has(sid)) photosBySalon.set(sid, []);
+        const arr = photosBySalon.get(sid);
+        if (arr.length < maxPhotosPerSalon && m.media_url) arr.push(m.media_url);
+      }
+      for (const [sid, urls] of photosBySalon.entries()) {
+        photosBySalon.set(sid, await s3Service.presignGetUrls(urls));
+      }
+    }
+
     return {
       applications: result.rows.map((row) => ({
         id: row.id,
@@ -109,6 +138,7 @@ class ApplicationService {
         interviewMode: row.interview_mode,
         interviewNotes: row.interview_notes,
         job: {
+          id: row.job_id_full,
           jobRole: row.job_role,
           customRoleName: row.custom_role_name,
           location: row.location,
@@ -117,8 +147,18 @@ class ApplicationService {
           workType: row.work_type,
           experience: row.experience,
           jobStatus: row.job_status,
+          description: row.description,
+          skills: typeof row.skills === 'string' ? JSON.parse(row.skills) : row.skills || [],
+          accommodation: row.accommodation,
+          preferredGender: row.preferred_gender,
+          shiftType: row.shift_type,
+          weeklyOff: typeof row.weekly_off === 'string' ? JSON.parse(row.weekly_off) : row.weekly_off || [],
+          numberOfStaff: row.number_of_staff,
+          facilities: typeof row.facilities === 'string' ? JSON.parse(row.facilities) : row.facilities || [],
           salonName: row.salon_name,
-          salonPhone: row.salon_phone || null,
+          salonVerificationStatus: row.salon_verification_status || 'unverified',
+          salonPhotoUrls: photosBySalon.get(row.salon_id) || [],
+          // Never expose salon phone to seekers — calls go through Twilio masking.
         },
       })),
       total: parseInt(countResult.rows[0].count),
@@ -180,6 +220,27 @@ class ApplicationService {
       [seekerId]
     );
     return result.rows.map((r) => r.job_id);
+  }
+
+  /**
+   * Map of jobId → { applicationId, status } for seeker feed gating (Call/Chat after shortlist).
+   */
+  async getApplicationStatusByJob(seekerId) {
+    const result = await db.query(
+      `SELECT id, job_id, status
+       FROM applications
+       WHERE seeker_id = $1
+       ORDER BY updated_at DESC NULLS LAST, created_at DESC`,
+      [seekerId]
+    );
+    const map = {};
+    for (const row of result.rows) {
+      const jid = row.job_id;
+      if (!map[jid]) {
+        map[jid] = { applicationId: row.id, status: row.status };
+      }
+    }
+    return map;
   }
 
   /**

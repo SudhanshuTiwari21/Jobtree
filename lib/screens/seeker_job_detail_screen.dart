@@ -1,17 +1,19 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../app_responsive.dart';
 import '../application_chat_screen.dart';
 import '../data/job_taxonomy_catalog.dart';
 import '../services/api_service.dart';
+import '../services/india_city_service.dart';
 import '../theme/jobtree_theme.dart';
 import '../widgets/ui/jobtree_card.dart';
 import '../widgets/shift_timing_picker.dart';
 
-void _previewImage(BuildContext context, String url, {bool hindi = true}) {
+/// Full-screen tap-to-zoom preview for a salon photo. Duplicated (small) from
+/// the shared `jobtreeOpenMediaUrl` helper in main.dart to avoid a circular
+/// import (main.dart already imports this screen).
+void _openJobMediaPreview(BuildContext context, String url) {
   if (url.isEmpty) return;
-  final deleteLabel = hindi ? 'delete karein' : 'Delete';
   showDialog<void>(
     context: context,
     barrierColor: Colors.black87,
@@ -19,20 +21,101 @@ void _previewImage(BuildContext context, String url, {bool hindi = true}) {
       backgroundColor: Colors.black,
       insetPadding: const EdgeInsets.all(12),
       child: Stack(
-        alignment: Alignment.topRight,
         children: [
-          Center(child: InteractiveViewer(child: Image.network(url, fit: BoxFit.contain))),
-          IconButton(icon: const Icon(Icons.close, color: Colors.white), onPressed: () => Navigator.pop(ctx)),
+          Center(
+            child: InteractiveViewer(
+              minScale: 0.5,
+              maxScale: 4,
+              child: Image.network(
+                url,
+                fit: BoxFit.contain,
+                loadingBuilder: (_, child, prog) {
+                  if (prog == null) return child;
+                  return const Padding(
+                    padding: EdgeInsets.all(48),
+                    child: CircularProgressIndicator(color: Colors.white),
+                  );
+                },
+                errorBuilder: (_, __, ___) => const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Icon(Icons.broken_image_outlined, color: Colors.white54, size: 48),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            top: 0,
+            right: 0,
+            child: IconButton(
+              icon: const Icon(Icons.close, color: Colors.white),
+              onPressed: () => Navigator.pop(ctx),
+            ),
+          ),
         ],
       ),
     ),
   );
 }
 
+String _facilityDisplayLabel(String id, bool hi) {
+  switch (id) {
+    case 'accommodation':
+      return hi ? 'रहने की सुविधा' : 'Accommodation';
+    case 'food':
+      return hi ? 'खाना मिलता है' : 'Food provided';
+    case 'incentives':
+      return hi ? 'इंसेंटिव' : 'Incentives';
+    case 'paid_leave':
+      return hi ? 'पेड छुट्टी' : 'Paid leave';
+    case 'training':
+      return hi ? 'ट्रेनिंग' : 'Training';
+    default:
+      return id.replaceAll('_', ' ');
+  }
+}
+
 String _roleLabel(SeekerJobItem job, JobTaxonomyCatalog? taxonomy, bool hi) {
   final custom = job.customRoleName?.trim();
   if (custom != null && custom.isNotEmpty) return custom;
   return taxonomy?.categoryLabel(job.jobRole, hi) ?? job.displayRole;
+}
+
+String _weeklyOffLabel(String code, bool hi) {
+  const en = {
+    'mon': 'Mon',
+    'tue': 'Tue',
+    'wed': 'Wed',
+    'thu': 'Thu',
+    'fri': 'Fri',
+    'sat': 'Sat',
+    'sun': 'Sun',
+    'monday': 'Monday',
+    'tuesday': 'Tuesday',
+    'wednesday': 'Wednesday',
+    'thursday': 'Thursday',
+    'friday': 'Friday',
+    'saturday': 'Saturday',
+    'sunday': 'Sunday',
+  };
+  const hiMap = {
+    'mon': 'सोम',
+    'tue': 'मंगल',
+    'wed': 'बुध',
+    'thu': 'गुरु',
+    'fri': 'शुक्र',
+    'sat': 'शनि',
+    'sun': 'रवि',
+    'monday': 'सोमवार',
+    'tuesday': 'मंगलवार',
+    'wednesday': 'बुधवार',
+    'thursday': 'गुरुवार',
+    'friday': 'शुक्रवार',
+    'saturday': 'शनिवार',
+    'sunday': 'रविवार',
+  };
+  final key = code.trim().toLowerCase();
+  if (hi) return hiMap[key] ?? code;
+  return en[key] ?? code;
 }
 
 /// Full job post details for seekers (all fields employer entered).
@@ -49,7 +132,7 @@ class SeekerJobDetailScreen extends StatefulWidget {
     required this.job,
     this.onJobUpdated,
     this.hideApplyButton = false,
-    this.hideCallChat = false,
+    this.hideCallChat = true,
   });
 
   @override
@@ -84,6 +167,8 @@ class _SeekerJobDetailScreenState extends State<SeekerJobDetailScreen> {
         description: j.description,
         status: j.status,
         hasApplied: true,
+        applicationId: j.applicationId,
+        applicationStatus: j.applicationStatus ?? 'applied',
         createdAt: j.createdAt,
         salonPhotoUrls: j.salonPhotoUrls,
         salonVerificationStatus: j.salonVerificationStatus,
@@ -131,22 +216,10 @@ class _SeekerJobDetailScreenState extends State<SeekerJobDetailScreen> {
   }
 
   Future<void> _call() async {
-    final phone = _job.salonPhone?.trim() ?? '';
+    if (!_job.callChatUnlocked) return;
     final hi = widget.hindi;
-    if (phone.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(hi ? 'सैलून का फ़ोन नंबर उपलब्ध नहीं' : 'Salon phone not available')),
-      );
-      return;
-    }
-    final uri = Uri.parse('tel:$phone');
-    if (await canLaunchUrl(uri)) await launchUrl(uri);
-  }
-
-  Future<void> _chat() async {
-    final hi = widget.hindi;
-    String? applicationId;
-    if (_job.hasApplied) {
+    String? applicationId = _job.applicationId;
+    if (applicationId == null || applicationId.isEmpty) {
       final appsRes = await _api.getSeekerApplications(limit: 100);
       if (appsRes.success && appsRes.data != null) {
         for (final app in appsRes.data!) {
@@ -158,18 +231,57 @@ class _SeekerJobDetailScreenState extends State<SeekerJobDetailScreen> {
           }
         }
       }
-    } else {
-      final res = await _api.applyToJob(_job.id);
+    }
+    if (!mounted || applicationId == null || applicationId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(hi ? 'कॉल शुरू नहीं हो सकी' : 'Could not start the call')),
+      );
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(hi ? 'कॉल कनेक्ट हो रही है…' : 'Connecting your call…'),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+    final callRes = await _api.initiateSeekerSecureCall(applicationId);
+    if (!mounted) return;
+    if (callRes.success) {
+      final opened = await ApiService.openMaskedCallDialer(callRes.data);
       if (!mounted) return;
-      if (res.success) {
-        applicationId = res.data?['id']?.toString();
-        setState(() => _job = _copyApplied(_job));
-        widget.onJobUpdated?.call(_job);
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(res.message ?? (hi ? 'पहले ही आवेदन किया' : 'Already applied')), backgroundColor: Colors.orange),
-        );
-        return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(opened
+              ? (hi ? 'डायलर में जॉबट्री नंबर डायल करें' : 'Dial the Jobtree number shown in your dialer')
+              : (hi ? 'डायलर नहीं खुल सका' : 'Could not open the phone dialer')),
+          backgroundColor: opened ? Colors.green : Colors.orange,
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(callRes.message ?? (hi ? 'कॉल नहीं हो सकी' : 'Call could not be connected')),
+          backgroundColor: Colors.orange,
+        ),
+      );
+    }
+  }
+
+  Future<void> _chat() async {
+    if (!_job.callChatUnlocked) return;
+    final hi = widget.hindi;
+    String? applicationId = _job.applicationId;
+    if (applicationId == null || applicationId.isEmpty) {
+      final appsRes = await _api.getSeekerApplications(limit: 100);
+      if (appsRes.success && appsRes.data != null) {
+        for (final app in appsRes.data!) {
+          final jobMap = app['job'];
+          final jid = app['jobId']?.toString() ?? (jobMap is Map ? jobMap['id']?.toString() : null);
+          if (jid == _job.id) {
+            applicationId = app['id']?.toString();
+            break;
+          }
+        }
       }
     }
     if (!mounted || applicationId == null) return;
@@ -224,6 +336,19 @@ class _SeekerJobDetailScreenState extends State<SeekerJobDetailScreen> {
     );
   }
 
+  Widget _employerAvatarFallback(String letter) {
+    return Container(
+      width: 56,
+      height: 56,
+      alignment: Alignment.center,
+      color: JobtreeColors.primary,
+      child: Text(
+        letter,
+        style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w700),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final hi = widget.hindi;
@@ -234,7 +359,13 @@ class _SeekerJobDetailScreenState extends State<SeekerJobDetailScreen> {
         : skills.map((s) => _taxonomy?.compoundLabel(s, hi) ?? s).join(', ');
     final desc = ShiftTimingMeta.stripMeta(_job.description ?? '');
     final showApply = !widget.hideApplyButton && !_job.hasApplied;
-    final showCallChat = !widget.hideCallChat;
+    // Call/Chat only after employer shortlists (spam wall).
+    final showCallChat = _job.callChatUnlocked;
+    final name = (_job.salonName ?? '').trim();
+    final photos = _job.salonPhotoUrls;
+    final facilities = _job.facilities;
+    final letter = name.isNotEmpty ? name[0].toUpperCase() : 'S';
+    final weekly = _job.weeklyOff.map((d) => _weeklyOffLabel(d, hi)).join(', ');
 
     return Scaffold(
       backgroundColor: JobtreeColors.surface,
@@ -254,20 +385,65 @@ class _SeekerJobDetailScreenState extends State<SeekerJobDetailScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (_job.salonName != null && _job.salonName!.isNotEmpty)
-                    _row(hi ? 'सैलून / बिज़नेस' : 'Salon / Business', _job.salonName!),
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(Icons.location_on_outlined, size: 18, color: Colors.grey.shade600),
-                      const SizedBox(width: 6),
+                      ClipOval(
+                        child: (photos.isNotEmpty)
+                            ? Image.network(
+                                photos.first,
+                                width: 56,
+                                height: 56,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) => _employerAvatarFallback(letter),
+                              )
+                            : _employerAvatarFallback(letter),
+                      ),
+                      const SizedBox(width: 12),
                       Expanded(
-                        child: Text(_job.location, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    name.isEmpty ? (hi ? 'सैलून / बिज़नेस' : 'Salon / Business') : name,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Color(0xFF121A2C)),
+                                  ),
+                                ),
+                                if (_job.isSalonVerified) ...[
+                                  const SizedBox(width: 4),
+                                  const Icon(Icons.verified, size: 16, color: Color(0xFF1565C0)),
+                                ],
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Row(
+                              children: [
+                                Icon(Icons.location_on_outlined, size: 14, color: Colors.grey.shade500),
+                                const SizedBox(width: 2),
+                                Expanded(
+                                  child: Text(
+                                    IndiaCityService.displayLabel(_job.location, hindi: hi),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
-                  _row(hi ? 'सैलरी रेंज' : 'Salary range', '${_fmtSalary(_job.salaryMin)} - ${_fmtSalary(_job.salaryMax)} ${hi ? 'प्रति माह' : 'per month'}'),
+                  const SizedBox(height: 14),
                   _row(hi ? 'जॉब टाइप' : 'Job type', roleLabel),
+                  if (skills.isNotEmpty) _row(hi ? 'स्किल्स' : 'Skills', skillText),
+                  _row(hi ? 'सैलरी रेंज' : 'Salary range', '${_fmtSalary(_job.salaryMin)} - ${_fmtSalary(_job.salaryMax)} ${hi ? 'प्रति माह' : 'per month'}'),
                   if (_job.numberOfStaff != null && _job.numberOfStaff! > 0)
                     _row(hi ? 'वैकेंसी' : 'Vacancies', '${_job.numberOfStaff}'),
                   _row(hi ? 'काम का प्रकार' : 'Work type', _job.workType == 'part_time' ? (hi ? 'पार्ट टाइम' : 'Part time') : (hi ? 'फुल टाइम' : 'Full time')),
@@ -275,27 +451,51 @@ class _SeekerJobDetailScreenState extends State<SeekerJobDetailScreen> {
                   if (_shiftLabel(hi) != null)
                     _row(hi ? 'शिफ्ट का समय' : 'Shift timing', _shiftLabel(hi)!),
                   if (_job.weeklyOff.isNotEmpty)
-                    _row(hi ? 'साप्ताहिक अवकाश' : 'Weekly off', _job.weeklyOff.join(', ')),
-                  if (_job.accommodation != null && _job.accommodation!.isNotEmpty)
-                    _row(hi ? 'रहने की सुविधा' : 'Accommodation', _job.accommodation == 'yes' ? (hi ? 'हाँ' : 'Yes') : (hi ? 'नहीं' : 'No')),
-                  if (skills.isNotEmpty) _row(hi ? 'स्किल्स' : 'Skills', skillText),
+                    _row(hi ? 'साप्ताहिक अवकाश' : 'Weekly off', weekly),
+                  // Accommodation is shown only as a facilities chip when present — no separate row.
                   if (desc.isNotEmpty) _row(hi ? 'विवरण' : 'Description', desc),
-                  if (_job.salonPhotoUrls.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Text(hi ? 'सैलून की फोटो' : 'Salon photos',
-                        style: TextStyle(fontSize: 12, color: Colors.grey.shade600, fontWeight: FontWeight.w500)),
+                  if (facilities.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      hi ? 'सुविधाएँ' : 'Facilities',
+                      style: TextStyle(fontSize: 12, color: Colors.grey.shade600, fontWeight: FontWeight.w500),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: facilities
+                          .map((f) => Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                decoration: BoxDecoration(
+                                  color: JobtreeColors.primary.withValues(alpha: 0.07),
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Text(
+                                  _facilityDisplayLabel(f, hi),
+                                  style: const TextStyle(fontSize: 12, color: JobtreeColors.primary, fontWeight: FontWeight.w500),
+                                ),
+                              ))
+                          .toList(),
+                    ),
+                  ],
+                  if (photos.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      hi ? 'सैलून की फोटो' : 'Salon photos',
+                      style: TextStyle(fontSize: 12, color: Colors.grey.shade600, fontWeight: FontWeight.w500),
+                    ),
                     const SizedBox(height: 8),
                     SizedBox(
                       height: 88,
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
-                        itemCount: _job.salonPhotoUrls.length,
+                        itemCount: photos.length,
                         separatorBuilder: (_, __) => const SizedBox(width: 8),
                         itemBuilder: (context, i) {
-                          final url = _job.salonPhotoUrls[i];
-                          return InkWell(
-                            onTap: () => _previewImage(context, url, hindi: hi),
-                            borderRadius: BorderRadius.circular(10),
+                          final url = photos[i];
+                          return GestureDetector(
+                            onTap: () => _openJobMediaPreview(context, url),
                             child: ClipRRect(
                               borderRadius: BorderRadius.circular(10),
                               child: Image.network(url, width: 88, height: 88, fit: BoxFit.cover),
@@ -308,188 +508,38 @@ class _SeekerJobDetailScreenState extends State<SeekerJobDetailScreen> {
                 ],
               ),
             ),
-            const SizedBox(height: 12),
-            _buildEmployerCard(hi),
-            if (showApply || showCallChat) ...[
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  if (showApply)
-                    _actionBtn(
-                      label: hi ? 'अप्लाई करें' : 'Apply',
-                      icon: Icons.send_outlined,
-                      onPressed: _apply,
-                    ),
-                  if (showApply && showCallChat) const SizedBox(width: 8),
-                  if (showCallChat) ...[
-                    _actionBtn(label: hi ? 'कॉल करें' : 'Call', icon: Icons.phone_outlined, onPressed: _call),
-                    const SizedBox(width: 8),
-                    _actionBtn(label: hi ? 'चैट करें' : 'Chat', icon: Icons.chat_bubble_outline, onPressed: _chat),
-                  ],
-                ],
-              ),
-            ],
           ],
         ),
       ),
-    );
-  }
-
-  Widget _buildEmployerCard(bool hi) {
-    final name = (_job.salonName ?? '').trim();
-    final photos = _job.salonPhotoUrls;
-    final facilities = _job.facilities;
-    final letter = name.isNotEmpty ? name[0].toUpperCase() : 'S';
-
-    return JobtreeCard(
-      borderColor: AppResponsive.ownerHomeCardBorder,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            hi ? 'नियोक्ता के बारे में' : 'About the employer',
-            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.grey.shade500, letterSpacing: 0.3),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ClipOval(
-                child: (photos.isNotEmpty)
-                    ? Image.network(
-                        photos.first,
-                        width: 56,
-                        height: 56,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => _employerAvatarFallback(letter),
-                      )
-                    : _employerAvatarFallback(letter),
+      bottomNavigationBar: (showApply || showCallChat)
+          ? Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                border: Border(top: BorderSide(color: AppResponsive.ownerHomeCardBorder, width: 1.5)),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            name.isEmpty ? (hi ? 'सैलून' : 'Salon') : name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Color(0xFF121A2C)),
-                          ),
+              child: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                  child: Row(
+                    children: [
+                      if (showApply)
+                        _actionBtn(
+                          label: hi ? 'अप्लाई करें' : 'Apply',
+                          icon: Icons.send_outlined,
+                          onPressed: _apply,
                         ),
-                        if (_job.isSalonVerified) ...[
-                          const SizedBox(width: 4),
-                          const Icon(Icons.verified, size: 16, color: Color(0xFF1565C0)),
-                        ],
+                      if (showApply && showCallChat) const SizedBox(width: 8),
+                      if (showCallChat) ...[
+                        _actionBtn(label: hi ? 'कॉल करें' : 'Call', icon: Icons.phone_outlined, onPressed: _call),
+                        const SizedBox(width: 8),
+                        _actionBtn(label: hi ? 'चैट करें' : 'Chat', icon: Icons.chat_bubble_outline, onPressed: _chat),
                       ],
-                    ),
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        Icon(Icons.location_on_outlined, size: 14, color: Colors.grey.shade500),
-                        const SizedBox(width: 2),
-                        Expanded(
-                          child: Text(
-                            _job.location,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (_job.numberOfStaff != null && _job.numberOfStaff! > 0) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        hi ? '${_job.numberOfStaff} पद उपलब्ध' : '${_job.numberOfStaff} vacancies',
-                        style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-                      ),
                     ],
-                  ],
+                  ),
                 ),
               ),
-            ],
-          ),
-          if (facilities.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            Text(
-              hi ? 'सुविधाएँ' : 'Facilities',
-              style: TextStyle(fontSize: 12, color: Colors.grey.shade600, fontWeight: FontWeight.w500),
-            ),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: facilities
-                  .map((f) => Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                        decoration: BoxDecoration(
-                          color: JobtreeColors.primary.withValues(alpha: 0.07),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          f,
-                          style: const TextStyle(fontSize: 12, color: JobtreeColors.primary, fontWeight: FontWeight.w500),
-                        ),
-                      ))
-                  .toList(),
-            ),
-          ],
-          if (photos.isNotEmpty) ...[
-            const SizedBox(height: 14),
-            Text(
-              hi ? 'सैलून की फोटो' : 'Salon photos',
-              style: TextStyle(fontSize: 12, color: Colors.grey.shade600, fontWeight: FontWeight.w500),
-            ),
-            const SizedBox(height: 8),
-            SizedBox(
-              height: 100,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: photos.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 8),
-                itemBuilder: (context, i) {
-                  final url = photos[i];
-                  return GestureDetector(
-                    onTap: () => _previewImage(context, url, hindi: hi),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: Image.network(
-                        url,
-                        width: 100,
-                        height: 100,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => Container(
-                          width: 100,
-                          height: 100,
-                          color: Colors.grey.shade200,
-                          child: Icon(Icons.storefront_outlined, color: Colors.grey.shade500),
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _employerAvatarFallback(String letter) {
-    return Container(
-      width: 56,
-      height: 56,
-      alignment: Alignment.center,
-      color: JobtreeColors.primary,
-      child: Text(
-        letter,
-        style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w700),
-      ),
+            )
+          : null,
     );
   }
 }

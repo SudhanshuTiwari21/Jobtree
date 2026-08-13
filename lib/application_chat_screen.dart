@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'services/api_service.dart';
@@ -48,6 +49,24 @@ class _ApplicationChatScreenState extends State<ApplicationChatScreen> {
     _bootstrap();
   }
 
+  Future<void> _markThreadReadLocally(DateTime? lastAt) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString('chat_last_read_v1');
+      final map = <String, String>{};
+      if (raw != null && raw.isNotEmpty) {
+        final decoded = json.decode(raw);
+        if (decoded is Map) {
+          decoded.forEach((k, v) {
+            if (k != null && v != null) map[k.toString()] = v.toString();
+          });
+        }
+      }
+      map[widget.applicationId] = (lastAt ?? DateTime.now()).toIso8601String();
+      await prefs.setString('chat_last_read_v1', json.encode(map));
+    } catch (_) {}
+  }
+
   Future<void> _bootstrap() async {
     final hist = await _api.getChatMessages(widget.applicationId);
     if (!mounted) return;
@@ -63,6 +82,11 @@ class _ApplicationChatScreenState extends State<ApplicationChatScreen> {
       _messages.addAll(hist.data!);
       _loading = false;
     });
+    DateTime? lastAt;
+    if (_messages.isNotEmpty) {
+      lastAt = DateTime.tryParse(_messages.last['createdAt']?.toString() ?? '');
+    }
+    await _markThreadReadLocally(lastAt ?? DateTime.now());
     _scrollToEnd();
     await _connectSocket();
   }
@@ -123,6 +147,8 @@ class _ApplicationChatScreenState extends State<ApplicationChatScreen> {
       if (id != null && _messages.any((x) => x['id']?.toString() == id)) return;
       setState(() => _messages.add(m));
       _scrollToEnd();
+      final created = DateTime.tryParse(m['createdAt']?.toString() ?? '');
+      _markThreadReadLocally(created ?? DateTime.now());
     }
   }
 
@@ -235,6 +261,11 @@ class _ApplicationChatScreenState extends State<ApplicationChatScreen> {
 
   @override
   void dispose() {
+    DateTime? lastAt;
+    if (_messages.isNotEmpty) {
+      lastAt = DateTime.tryParse(_messages.last['createdAt']?.toString() ?? '');
+    }
+    _markThreadReadLocally(lastAt ?? DateTime.now());
     _sub?.cancel();
     _channel?.sink.close();
     _input.dispose();

@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:jobtree/data/job_taxonomy_catalog.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'auth_service.dart';
 
 /// API Configuration
@@ -1203,26 +1205,81 @@ class ApiService {
     return patch('/seeker/preferences', body: data, requireAuth: true);
   }
 
+  /// Public job details (description/skills/etc.) — used as a fallback to
+  /// hydrate a "thin" job map (e.g. from an older applications payload).
+  /// Only works while the job is still active; safe to ignore failures.
+  Future<ApiResponse<Map<String, dynamic>>> getPublicJobDetails(String jobId) async {
+    try {
+      final uri = Uri.parse('${ApiConfig.baseUrl}/jobs/public/$jobId');
+      final httpResponse = await http.get(uri).timeout(ApiConfig.connectionTimeout);
+      final responseBody = json.decode(httpResponse.body);
+      if (httpResponse.statusCode >= 200 && httpResponse.statusCode < 300) {
+        final job = responseBody['job'];
+        return ApiResponse(
+          success: true,
+          data: job is Map ? Map<String, dynamic>.from(job) : null,
+        );
+      }
+      return ApiResponse.error(responseBody['message']?.toString() ?? 'Failed to load job');
+    } catch (e) {
+      return ApiResponse.error('Something went wrong: ${e.toString()}');
+    }
+  }
+
   // ============== OWNER CANDIDATE MANAGEMENT ==============
 
   /// List chat threads (applications) for the logged-in owner or seeker.
   Future<ApiResponse<List<Map<String, dynamic>>>> getChatThreads() async {
-    try {
+    Future<ApiResponse<List<Map<String, dynamic>>>> once() async {
       final headers = await _getHeaders(requireAuth: true);
       final uri = Uri.parse('${ApiConfig.baseUrl}/chat/threads');
       final httpResponse = await http.get(uri, headers: headers).timeout(ApiConfig.connectionTimeout);
-      final responseBody = json.decode(httpResponse.body);
+      Map<String, dynamic> responseBody = {};
+      try {
+        final decoded = json.decode(httpResponse.body);
+        if (decoded is Map<String, dynamic>) {
+          responseBody = decoded;
+        }
+      } catch (_) {
+        return ApiResponse.error(
+          'Could not read chat response (${httpResponse.statusCode})',
+          errorCode: 'CHAT_PARSE_ERROR',
+        );
+      }
       if (httpResponse.statusCode >= 200 && httpResponse.statusCode < 300) {
         final threads = (responseBody['threads'] as List<dynamic>? ?? [])
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
         return ApiResponse(success: true, data: threads);
       }
-      return ApiResponse.error(responseBody['message'] ?? 'Failed to load conversations');
+      if (httpResponse.statusCode == 401) {
+        return ApiResponse.error(
+          responseBody['message'] ?? 'Please log in again to open chat',
+          errorCode: 'UNAUTHORIZED',
+        );
+      }
+      return ApiResponse.error(
+        responseBody['message'] ?? 'Failed to load conversations',
+        errorCode: 'CHAT_ERROR',
+      );
+    }
+
+    try {
+      var result = await once();
+      // One automatic retry for transient network / 5xx style failures.
+      if (!result.success &&
+          result.errorCode != 'UNAUTHORIZED' &&
+          result.errorCode != 'CHAT_PARSE_ERROR') {
+        await Future<void>.delayed(const Duration(milliseconds: 600));
+        result = await once();
+      }
+      return result;
     } on SocketException {
       return ApiResponse.error('No internet connection', errorCode: 'NETWORK_ERROR');
+    } on TimeoutException {
+      return ApiResponse.error('Chat is taking too long — pull to refresh', errorCode: 'TIMEOUT');
     } catch (e) {
-      return ApiResponse.error('Something went wrong: ${e.toString()}', errorCode: 'UNKNOWN_ERROR');
+      return ApiResponse.error('Could not load chat: ${e.toString()}', errorCode: 'UNKNOWN_ERROR');
     }
   }
 
@@ -1315,7 +1372,7 @@ class ApiService {
     try {
       final headers = await _getHeaders(requireAuth: true);
       final queryParams = <String, String>{
-        'limit': limit.toString(),
+        'limit': limit.clamp(1, 500).toString(),
         'offset': offset.toString(),
       };
       if (jobRole != null && jobRole.isNotEmpty) queryParams['jobRole'] = jobRole;
@@ -1338,12 +1395,42 @@ class ApiService {
     }
   }
 
+  /// Pages through owner applications until exhausted (or [maxPages] reached).
+  Future<List<Map<String, dynamic>>> fetchAllOwnerApplications({
+    String? jobRole,
+    String? location,
+    String? status,
+    int pageSize = 200,
+    int maxPages = 10,
+  }) async {
+    final all = <Map<String, dynamic>>[];
+    var offset = 0;
+    final size = pageSize.clamp(1, 500);
+    for (var page = 0; page < maxPages; page++) {
+      final res = await getOwnerAllApplications(
+        jobRole: jobRole,
+        location: location,
+        status: status,
+        limit: size,
+        offset: offset,
+      );
+      if (!res.success || res.data == null) break;
+      final apps = (res.data!['applications'] as List<dynamic>? ?? [])
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
+      all.addAll(apps);
+      if (apps.length < size) break;
+      offset += size;
+    }
+    return all;
+  }
+
   /// Get candidates (applications) for a specific job owned by the salon owner
   Future<ApiResponse<Map<String, dynamic>>> getJobCandidates(String jobId, {String? status, int limit = 50, int offset = 0}) async {
     try {
       final headers = await _getHeaders(requireAuth: true);
       final queryParams = <String, String>{
-        'limit': limit.toString(),
+        'limit': limit.clamp(1, 500).toString(),
         'offset': offset.toString(),
       };
       if (status != null && status.isNotEmpty) {
@@ -1364,6 +1451,34 @@ class ApiService {
     } catch (e) {
       return ApiResponse.error('Something went wrong: ${e.toString()}', errorCode: 'UNKNOWN_ERROR');
     }
+  }
+
+  /// Pages through candidates for a job until exhausted.
+  Future<Map<String, dynamic>?> fetchAllJobCandidates(String jobId, {String? status}) async {
+    Map<String, dynamic>? jobInfo;
+    final all = <Map<String, dynamic>>[];
+    var offset = 0;
+    const size = 200;
+    for (var page = 0; page < 10; page++) {
+      final res = await getJobCandidates(jobId, status: status, limit: size, offset: offset);
+      if (!res.success || res.data == null) {
+        if (all.isEmpty) return null;
+        break;
+      }
+      if (jobInfo == null && res.data!['job'] is Map) {
+        jobInfo = Map<String, dynamic>.from(res.data!['job'] as Map);
+      }
+      final apps = (res.data!['applications'] as List<dynamic>? ?? [])
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
+      all.addAll(apps);
+      if (apps.length < size) break;
+      offset += size;
+    }
+    return {
+      'job': jobInfo,
+      'applications': all,
+    };
   }
 
   /// Update candidate application status
@@ -1498,6 +1613,20 @@ class ApiService {
       return ApiResponse.error('No internet connection', errorCode: 'NETWORK_ERROR');
     } catch (e) {
       return ApiResponse.error('Something went wrong: ${e.toString()}', errorCode: 'UNKNOWN_ERROR');
+    }
+  }
+
+  /// Opens the native dialer with the masked Twilio proxy number from a call-initiate response.
+  /// Returns true if the dialer was opened.
+  static Future<bool> openMaskedCallDialer(Map<String, dynamic>? callResponse) async {
+    if (callResponse == null) return false;
+    final proxy = (callResponse['proxyNumber'] ?? callResponse['proxy_number'])?.toString().trim();
+    if (proxy == null || proxy.isEmpty) return false;
+    final uri = Uri.parse(proxy.startsWith('tel:') ? proxy : 'tel:$proxy');
+    try {
+      return await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      return false;
     }
   }
 
@@ -2129,7 +2258,7 @@ class SeekerProfile {
     this.profileCompletionPercent = 0,
     this.jobType,
     this.preferredCities = const [],
-    this.immediateJoin = true,
+    this.immediateJoin = false,
     this.preferredSalary,
     this.createdAt,
     this.updatedAt,
@@ -2154,7 +2283,22 @@ class SeekerProfile {
   }
 
   static List<String> _parseStringList(dynamic raw) {
-    if (raw is! List<dynamic>) return [];
+    if (raw == null) return [];
+    if (raw is String) {
+      final t = raw.trim();
+      if (t.isEmpty) return [];
+      try {
+        final decoded = json.decode(t);
+        return _parseStringList(decoded);
+      } catch (_) {
+        return t
+            .split(',')
+            .map((e) => e.trim())
+            .where((e) => e.isNotEmpty)
+            .toList();
+      }
+    }
+    if (raw is! List) return [];
     return raw.map((e) => e.toString()).where((s) => s.isNotEmpty).toList();
   }
 
@@ -2176,12 +2320,12 @@ class SeekerProfile {
       hasProfessionalCourse: json['hasProfessionalCourse'] is bool ? json['hasProfessionalCourse'] as bool : null,
       professionalCourseCertificateUrl: json['professionalCourseCertificateUrl'],
       workPortfolioUrls: _parsePortfolio(json['workPortfolioUrls']),
-      skills: json['skills'] != null ? List<String>.from(json['skills']) : [],
+      skills: _parseStringList(json['skills']),
       profilePhotoUrl: json['profilePhotoUrl'],
       profileCompletionPercent: json['profileCompletionPercent'] ?? 0,
       jobType: json['jobType'],
       preferredCities: _parseStringList(json['preferredCities']),
-      immediateJoin: json['immediateJoin'] is bool ? json['immediateJoin'] as bool : true,
+      immediateJoin: json['immediateJoin'] is bool ? json['immediateJoin'] as bool : false,
       preferredSalary: json['preferredSalary'] != null ? (json['preferredSalary'] as num).toDouble() : null,
       createdAt: json['createdAt'] != null ? DateTime.parse(json['createdAt']) : null,
       updatedAt: json['updatedAt'] != null ? DateTime.parse(json['updatedAt']) : null,
@@ -2232,6 +2376,9 @@ class SeekerJobItem {
   final String? description;
   final String status;
   final bool hasApplied;
+  /// Pipeline status for this seeker's application on the job (null if not applied).
+  final String? applicationStatus;
+  final String? applicationId;
   final DateTime createdAt;
   /// Public salon / workspace photos (from `GET /seeker/jobs`).
   final List<String> salonPhotoUrls;
@@ -2257,6 +2404,8 @@ class SeekerJobItem {
     this.description,
     this.status = 'active',
     this.hasApplied = false,
+    this.applicationStatus,
+    this.applicationId,
     required this.createdAt,
     this.salonPhotoUrls = const [],
     this.salonVerificationStatus = 'unverified',
@@ -2269,6 +2418,12 @@ class SeekerJobItem {
   });
 
   bool get isSalonVerified => salonVerificationStatus == 'verified';
+
+  /// Call/Chat unlock only after employer shortlists (or later pipeline stages).
+  bool get callChatUnlocked {
+    final s = (applicationStatus ?? '').toLowerCase();
+    return s == 'shortlisted' || s == 'interview' || s == 'hired';
+  }
 
   String get displayRole {
     if (customRoleName != null && customRoleName!.isNotEmpty) return customRoleName!;
@@ -2305,6 +2460,8 @@ class SeekerJobItem {
       description: json['description'],
       status: json['status'] ?? 'active',
       hasApplied: json['hasApplied'] ?? false,
+      applicationStatus: json['applicationStatus']?.toString() ?? json['application_status']?.toString(),
+      applicationId: json['applicationId']?.toString() ?? json['application_id']?.toString(),
       createdAt: json['createdAt'] != null
           ? DateTime.parse(json['createdAt'])
           : (json['created_at'] != null ? DateTime.parse(json['created_at']) : DateTime.now()),

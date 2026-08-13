@@ -33,17 +33,21 @@ export async function notifyCandidateApplied(salonId, jobId, city) {
 /**
  * Trigger notification when a candidate replies to a message
  * @param {string} salonId - Salon UUID
- * @param {string} candidateId - Candidate UUID or phone
+ * @param {string} applicationId - Application UUID (chat thread key)
  * @param {string} candidateName - Candidate name
+ * @param {string} [jobId] - Job UUID, included in the deep link when available
  */
-export async function notifyCandidateReplied(salonId, candidateId, candidateName) {
+export async function notifyCandidateReplied(salonId, applicationId, candidateName, jobId = null) {
   try {
+    const query = jobId
+      ? `applicationId=${encodeURIComponent(applicationId)}&jobId=${encodeURIComponent(jobId)}`
+      : `applicationId=${encodeURIComponent(applicationId)}`;
     await notificationService.createNotification(
       salonId,
       'CANDIDATE_REPLIED',
       'Candidate replied',
       `You received a new message from ${candidateName}`,
-      `/chat/${candidateId}`
+      `app://owner/chat?${query}`
     );
   } catch (error) {
     logger.error('Error creating candidate replied notification:', error);

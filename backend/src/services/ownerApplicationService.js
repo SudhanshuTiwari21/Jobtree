@@ -289,8 +289,15 @@ class OwnerApplicationService {
       paramIndex++;
     }
     if (status && OwnerApplicationService.VALID_STATUSES.includes(status)) {
-      query += ` AND a.status = $${paramIndex}`;
-      params.push(status);
+      // "Applied" tab = everyone who applied and is still in the hiring pipeline
+      // (keeps shortlisted / interview / hired visible here too).
+      if (status === 'applied') {
+        query += ` AND a.status = ANY($${paramIndex}::text[])`;
+        params.push(['applied', 'shortlisted', 'interview', 'hired']);
+      } else {
+        query += ` AND a.status = $${paramIndex}`;
+        params.push(status);
+      }
       paramIndex++;
     }
 
@@ -318,8 +325,13 @@ class OwnerApplicationService {
       countIdx++;
     }
     if (status && OwnerApplicationService.VALID_STATUSES.includes(status)) {
-      countQuery += ` AND a.status = $${countIdx}`;
-      countParams.push(status);
+      if (status === 'applied') {
+        countQuery += ` AND a.status = ANY($${countIdx}::text[])`;
+        countParams.push(['applied', 'shortlisted', 'interview', 'hired']);
+      } else {
+        countQuery += ` AND a.status = $${countIdx}`;
+        countParams.push(status);
+      }
     }
     const countResult = await db.query(countQuery, countParams);
 
@@ -460,15 +472,15 @@ class OwnerApplicationService {
         : 'Job';
       const salonName = jobResult.rows[0]?.salon_name || 'Salon';
 
-      const deepLink = `app://seeker/applications`;
-      const data = { deepLink, jobId, applicationId: String(applicationId) };
+      const deepLink = `app://seeker/job/${jobId}?applicationId=${encodeURIComponent(String(applicationId))}`;
+      const data = { deepLink, jobId: String(jobId), applicationId: String(applicationId) };
 
       switch (newStatus) {
         case 'shortlisted':
           pushService.sendNotification(seekerId, 'seeker', {
             type: 'shortlisted',
             title: "You've been shortlisted!",
-            body: `You've been shortlisted for ${jobRole} at ${salonName}.`,
+            body: `You've been shortlisted for ${jobRole} at ${salonName}. Tap to open the job and call or chat.`,
             data,
           });
           break;

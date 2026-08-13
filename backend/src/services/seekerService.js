@@ -272,7 +272,7 @@ class SeekerService {
           data.jobType || 'any',
           data.preferredSalary || null,
           JSON.stringify(data.preferredCities || []),
-          data.immediateJoin !== undefined ? data.immediateJoin : true,
+          data.immediateJoin !== undefined ? data.immediateJoin : false,
         ]
       );
     } else {

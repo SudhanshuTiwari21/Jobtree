@@ -478,7 +478,7 @@ const migrations = [
         job_type VARCHAR(20) CHECK (job_type IN ('full_time', 'part_time', 'any')),
         preferred_salary DECIMAL(10, 2),
         preferred_cities JSONB DEFAULT '[]',
-        immediate_join BOOLEAN DEFAULT true,
+        immediate_join BOOLEAN DEFAULT false,
         updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
       );
 
@@ -947,6 +947,14 @@ const migrations = [
     name: 'add_owner_initiated_to_applications',
     sql: `
       ALTER TABLE applications ADD COLUMN IF NOT EXISTS owner_initiated BOOLEAN DEFAULT false;
+    `,
+  },
+  {
+    name: 'add_call_sessions_initiated_by',
+    sql: `
+      ALTER TABLE call_sessions
+        ADD COLUMN IF NOT EXISTS initiated_by VARCHAR(20) DEFAULT 'owner';
+      UPDATE call_sessions SET initiated_by = 'owner' WHERE initiated_by IS NULL;
     `,
   },
 ];

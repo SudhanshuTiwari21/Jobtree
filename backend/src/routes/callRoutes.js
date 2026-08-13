@@ -55,7 +55,7 @@ router.post(
       success: true,
       message: result.isDryRun
         ? 'Call session created (dry-run mode — Twilio not configured)'
-        : 'Call initiated — connecting you now',
+        : 'Opening dialer — call the Jobtree number to connect (masked)',
       ...result,
     });
   })
@@ -85,7 +85,7 @@ router.post(
       success: true,
       message: result.isDryRun
         ? 'Call session created (dry-run mode — Twilio not configured)'
-        : 'Call initiated — connecting you now',
+        : 'Opening dialer — call the Jobtree number to connect (masked)',
       ...result,
     });
   })
@@ -119,11 +119,30 @@ router.get(
 // ===================== TWILIO WEBHOOKS (Public — called by Twilio) =====================
 
 /**
+ * @route   POST /api/calls/webhook/inbound
+ * @desc    Twilio Voice webhook when user dials the proxy number from their phone.
+ *          Matches caller → pending session → bridges to other party (masked).
+ * @access  Public (configure this URL on the Twilio phone number Voice webhook)
+ */
+router.post(
+  '/webhook/inbound',
+  asyncHandler(async (req, res) => {
+    const from = req.body.From || req.body.from;
+    const callSid = req.body.CallSid || req.body.callSid;
+
+    logger.info(`Twilio inbound proxy call From=${from} CallSid=${callSid}`);
+
+    const twiml = await callMaskingService.handleInboundProxyWebhook({ from, callSid });
+
+    res.type('text/xml');
+    res.send(twiml);
+  })
+);
+
+/**
  * @route   POST /api/calls/webhook/connect/:sessionId
- * @desc    Twilio webhook — called when owner picks up. Bridges call to seeker.
+ * @desc    Legacy Twilio webhook — kept for older configs.
  * @access  Public (Twilio calls this URL)
- *
- * Returns TwiML XML that tells Twilio to dial the seeker.
  */
 router.post(
   '/webhook/connect/:sessionId',

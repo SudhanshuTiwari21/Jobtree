@@ -77,7 +77,7 @@ const seekerDirectUploadAllowedTypes = new Set([
 router.post(
   '/media/upload',
   authenticateSeeker,
-  express.raw({ limit: '20mb', type: '*/*' }),
+  express.raw({ limit: '80mb', type: '*/*' }),
   asyncHandler(async (req, res) => {
     const rawCt = (req.get('Content-Type') || '').split(';')[0].trim().toLowerCase();
     if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
@@ -268,14 +268,18 @@ router.get(
       });
     }
 
-    // Attach "applied" flag for this seeker
-    const appliedJobIds = await applicationService.getAppliedJobIds(req.seekerId);
-    const appliedSet = new Set(appliedJobIds);
+    // Attach application status for Call/Chat gating (unlocked after shortlist)
+    const statusByJob = await applicationService.getApplicationStatusByJob(req.seekerId);
 
-    const jobs = (result.jobs || []).map((job) => ({
-      ...job,
-      hasApplied: appliedSet.has(job.id),
-    }));
+    const jobs = (result.jobs || []).map((job) => {
+      const app = statusByJob[job.id];
+      return {
+        ...job,
+        hasApplied: !!app,
+        applicationId: app?.applicationId || null,
+        applicationStatus: app?.status || null,
+      };
+    });
 
     res.json({
       success: true,

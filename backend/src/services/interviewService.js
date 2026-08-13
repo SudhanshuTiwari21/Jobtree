@@ -90,9 +90,9 @@ class InterviewService {
       title: 'Interview scheduled',
       body: `Your interview has been scheduled. Check your applications for details.`,
       data: {
-        deepLink: `app://seeker/applications/${applicationId}`,
-        jobId: app.job_id,
-        applicationId,
+        deepLink: `app://seeker/job/${app.job_id}?applicationId=${encodeURIComponent(String(applicationId))}`,
+        jobId: String(app.job_id),
+        applicationId: String(applicationId),
       },
     });
 
@@ -166,9 +166,9 @@ class InterviewService {
       title: 'Interview rescheduled',
       body: `Your interview has been rescheduled. Check your applications for the new time.`,
       data: {
-        deepLink: `app://seeker/applications/${applicationId}`,
-        jobId: app.job_id,
-        applicationId,
+        deepLink: `app://seeker/job/${app.job_id}?applicationId=${encodeURIComponent(String(applicationId))}`,
+        jobId: String(app.job_id),
+        applicationId: String(applicationId),
       },
     });
 

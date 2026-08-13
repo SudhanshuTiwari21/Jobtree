@@ -23,19 +23,28 @@ class PushDeepLink {
     this.data = const {},
   });
 
-  /// Parse deepLink string e.g. "app://owner/job/123" or "app://seeker/applications"
-  static PushDeepLink? parse(String? deepLink) {
+  /// Parse deepLink string e.g. "app://owner/job/123" or "app://seeker/job/uuid?applicationId=…"
+  static PushDeepLink? parse(String? deepLink, {Map<String, dynamic>? extraData}) {
     if (deepLink == null || deepLink.isEmpty) return null;
     final uri = Uri.tryParse(deepLink);
     if (uri == null) return null;
     final data = <String, String>{};
     uri.queryParameters.forEach((k, v) {
-      if (v != null) data[k] = v;
+      data[k] = v;
     });
+    extraData?.forEach((k, v) {
+      if (v != null && v.toString().isNotEmpty) data[k] = v.toString();
+    });
+    final path = uri.path.startsWith('/') ? uri.path.substring(1) : uri.path;
+    if ((data['jobId'] == null || data['jobId']!.isEmpty) &&
+        (path.startsWith('job/') || path.startsWith('jobs/'))) {
+      final parts = path.split('/');
+      if (parts.length > 1 && parts[1].isNotEmpty) data['jobId'] = parts[1];
+    }
     return PushDeepLink(
       scheme: uri.scheme,
       host: uri.host,
-      path: uri.path.startsWith('/') ? uri.path.substring(1) : uri.path,
+      path: path,
       data: data,
     );
   }
@@ -68,6 +77,28 @@ class PushNotificationService {
     return link;
   }
 
+  /// Emit a deep link from in-app notification taps (bell list).
+  /// Home screens already listen to [onDeepLink].
+  static void emitDeepLink(PushDeepLink link) {
+    _pendingDeepLink = link;
+    if (!_deepLinkController.isClosed) {
+      _deepLinkController.add(link);
+    }
+  }
+
+  /// Parse + emit a raw deepLink string (supports legacy paths without app://).
+  static PushDeepLink? emitDeepLinkString(String? raw, {String defaultHost = 'owner'}) {
+    if (raw == null || raw.trim().isEmpty) return null;
+    final normalized = raw.startsWith('app://')
+        ? raw
+        : (raw.startsWith('/')
+            ? 'app://$defaultHost$raw'
+            : 'app://$defaultHost/$raw');
+    final link = PushDeepLink.parse(normalized);
+    if (link != null) emitDeepLink(link);
+    return link;
+  }
+
   bool _initialized = false;
 
   /// Initialize FCM handlers. Call once from main() after Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform).
@@ -86,7 +117,7 @@ class PushNotificationService {
       // User opened app from notification tap (app was terminated)
       final initialMessage = await _messaging.getInitialMessage();
       if (initialMessage != null) {
-        final link = _parseDeepLink(initialMessage.data['deepLink'] as String?);
+        final link = _parseDeepLink(initialMessage.data['deepLink'] as String?, initialMessage.data);
         if (link != null) {
           _pendingDeepLink = link;
           _deepLinkController.add(link);
@@ -107,11 +138,12 @@ class PushNotificationService {
   }
 
   void _onNotificationOpenedApp(RemoteMessage message) {
-    final link = _parseDeepLink(message.data['deepLink'] as String?);
+    final link = _parseDeepLink(message.data['deepLink'] as String?, message.data);
     if (link != null) _deepLinkController.add(link);
   }
 
-  static PushDeepLink? _parseDeepLink(String? s) => PushDeepLink.parse(s);
+  static PushDeepLink? _parseDeepLink(String? s, [Map<String, dynamic>? extra]) =>
+      PushDeepLink.parse(s, extraData: extra);
 
   /// Request permission (iOS) and get FCM token, then register with backend if user is logged in.
   Future<void> registerTokenIfLoggedIn() async {

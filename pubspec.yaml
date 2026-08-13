@@ -2,7 +2,7 @@ name: jobtree
 description: Jobtree mobile app
 publish_to: "none"
 
-version: 1.0.27+28
+version: 1.0.44+45
 
 environment:
   sdk: '^3.9.0'

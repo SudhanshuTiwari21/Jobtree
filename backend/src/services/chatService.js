@@ -1,5 +1,6 @@
 import db from '../database/connection.js';
 import logger from '../utils/logger.js';
+import { notifyCandidateReplied } from '../utils/notificationTriggers.js';
 
 const MAX_BODY = 2000;
 
@@ -79,6 +80,14 @@ class ChatService {
     );
     const m = r.rows[0];
     logger.info(`Chat message ${m.id} on application ${applicationId} (${senderRole})`);
+
+    if (senderRole === 'seeker') {
+      // Fire-and-forget: don't let a notification failure block message delivery.
+      this._notifyOwnerOfReply(applicationId).catch((e) =>
+        logger.error('Chat: failed to notify owner of reply:', e.message)
+      );
+    }
+
     return {
       id: m.id,
       applicationId: m.application_id,
@@ -88,54 +97,147 @@ class ChatService {
     };
   }
 
-  async listThreadsForSalon(salonId) {
+  async _notifyOwnerOfReply(applicationId) {
     const r = await db.query(
-      `SELECT
-         a.id AS "applicationId",
-         a.status,
-         j.id AS "jobId",
-         j.job_role AS "jobRole",
-         j.custom_role_name AS "customRoleName",
-         j.location,
-         sp.full_name AS "seekerName",
-         (SELECT m.body FROM chat_messages m WHERE m.application_id = a.id ORDER BY m.created_at DESC LIMIT 1) AS "lastBody",
-         (SELECT m.created_at FROM chat_messages m WHERE m.application_id = a.id ORDER BY m.created_at DESC LIMIT 1) AS "lastMessageAt"
+      `SELECT j.salon_id, j.id AS job_id, sp.full_name AS seeker_name
        FROM applications a
        INNER JOIN jobs j ON j.id = a.job_id
-       INNER JOIN seeker_profiles sp ON sp.id = a.seeker_id
-       WHERE j.salon_id = $1
-       ORDER BY COALESCE(
-         (SELECT MAX(created_at) FROM chat_messages m WHERE m.application_id = a.id),
-         a.created_at
-       ) DESC`,
-      [salonId]
+       LEFT JOIN seeker_profiles sp ON sp.id = a.seeker_id
+       WHERE a.id = $1`,
+      [applicationId]
     );
-    return r.rows;
+    const row = r.rows[0];
+    if (!row) return;
+    await notifyCandidateReplied(row.salon_id, applicationId, row.seeker_name || 'Candidate', row.job_id);
+  }
+
+  /**
+   * Owner thread list — prefer conversations with messages; still include
+   * shortlisted+ applications so Call/Chat unlocks appear as chat threads.
+   */
+  async listThreadsForSalon(salonId) {
+    try {
+      const r = await db.query(
+        `SELECT
+           a.id AS "applicationId",
+           a.status,
+           j.id AS "jobId",
+           j.job_role AS "jobRole",
+           j.custom_role_name AS "customRoleName",
+           j.location,
+           COALESCE(sp.full_name, 'Candidate') AS "seekerName",
+           lm.body AS "lastBody",
+           lm.created_at AS "lastMessageAt"
+         FROM applications a
+         INNER JOIN jobs j ON j.id = a.job_id
+         LEFT JOIN seeker_profiles sp ON sp.id = a.seeker_id
+         LEFT JOIN LATERAL (
+           SELECT m.body, m.created_at
+           FROM chat_messages m
+           WHERE m.application_id = a.id
+           ORDER BY m.created_at DESC
+           LIMIT 1
+         ) lm ON true
+         WHERE j.salon_id = $1
+           AND (
+             lm.created_at IS NOT NULL
+             OR a.status IN ('shortlisted', 'interview', 'hired')
+           )
+         ORDER BY COALESCE(lm.created_at, a.updated_at, a.created_at) DESC
+         LIMIT 200`,
+        [salonId]
+      );
+      return r.rows;
+    } catch (err) {
+      logger.error('listThreadsForSalon failed:', err.message);
+      // Fallback without LATERAL (older Postgres) — still return something usable.
+      const r = await db.query(
+        `SELECT
+           a.id AS "applicationId",
+           a.status,
+           j.id AS "jobId",
+           j.job_role AS "jobRole",
+           j.custom_role_name AS "customRoleName",
+           j.location,
+           COALESCE(sp.full_name, 'Candidate') AS "seekerName",
+           NULL AS "lastBody",
+           (SELECT MAX(m.created_at) FROM chat_messages m WHERE m.application_id = a.id) AS "lastMessageAt"
+         FROM applications a
+         INNER JOIN jobs j ON j.id = a.job_id
+         LEFT JOIN seeker_profiles sp ON sp.id = a.seeker_id
+         WHERE j.salon_id = $1
+           AND a.status IN ('shortlisted', 'interview', 'hired', 'applied')
+         ORDER BY COALESCE(
+           (SELECT MAX(m.created_at) FROM chat_messages m WHERE m.application_id = a.id),
+           a.created_at
+         ) DESC
+         LIMIT 200`,
+        [salonId]
+      );
+      return r.rows;
+    }
   }
 
   async listThreadsForSeeker(seekerId) {
-    const r = await db.query(
-      `SELECT
-         a.id AS "applicationId",
-         a.status,
-         j.id AS "jobId",
-         j.job_role AS "jobRole",
-         j.custom_role_name AS "customRoleName",
-         j.location,
-         s.salon_name AS "salonName",
-         (SELECT m.body FROM chat_messages m WHERE m.application_id = a.id ORDER BY m.created_at DESC LIMIT 1) AS "lastBody",
-         (SELECT m.created_at FROM chat_messages m WHERE m.application_id = a.id ORDER BY m.created_at DESC LIMIT 1) AS "lastMessageAt"
-       FROM applications a
-       INNER JOIN jobs j ON j.id = a.job_id
-       LEFT JOIN salons s ON s.id = j.salon_id
-       WHERE a.seeker_id = $1
-       ORDER BY COALESCE(
-         (SELECT MAX(created_at) FROM chat_messages m WHERE m.application_id = a.id),
-         a.created_at
-       ) DESC`,
-      [seekerId]
-    );
-    return r.rows;
+    try {
+      const r = await db.query(
+        `SELECT
+           a.id AS "applicationId",
+           a.status,
+           j.id AS "jobId",
+           j.job_role AS "jobRole",
+           j.custom_role_name AS "customRoleName",
+           j.location,
+           COALESCE(s.salon_name, 'Salon') AS "salonName",
+           lm.body AS "lastBody",
+           lm.created_at AS "lastMessageAt"
+         FROM applications a
+         INNER JOIN jobs j ON j.id = a.job_id
+         LEFT JOIN salons s ON s.id = j.salon_id
+         LEFT JOIN LATERAL (
+           SELECT m.body, m.created_at
+           FROM chat_messages m
+           WHERE m.application_id = a.id
+           ORDER BY m.created_at DESC
+           LIMIT 1
+         ) lm ON true
+         WHERE a.seeker_id = $1
+           AND (
+             lm.created_at IS NOT NULL
+             OR a.status IN ('shortlisted', 'interview', 'hired')
+           )
+         ORDER BY COALESCE(lm.created_at, a.updated_at, a.created_at) DESC
+         LIMIT 200`,
+        [seekerId]
+      );
+      return r.rows;
+    } catch (err) {
+      logger.error('listThreadsForSeeker failed:', err.message);
+      const r = await db.query(
+        `SELECT
+           a.id AS "applicationId",
+           a.status,
+           j.id AS "jobId",
+           j.job_role AS "jobRole",
+           j.custom_role_name AS "customRoleName",
+           j.location,
+           COALESCE(s.salon_name, 'Salon') AS "salonName",
+           NULL AS "lastBody",
+           (SELECT MAX(m.created_at) FROM chat_messages m WHERE m.application_id = a.id) AS "lastMessageAt"
+         FROM applications a
+         INNER JOIN jobs j ON j.id = a.job_id
+         LEFT JOIN salons s ON s.id = j.salon_id
+         WHERE a.seeker_id = $1
+           AND a.status IN ('shortlisted', 'interview', 'hired', 'applied')
+         ORDER BY COALESCE(
+           (SELECT MAX(m.created_at) FROM chat_messages m WHERE m.application_id = a.id),
+           a.created_at
+         ) DESC
+         LIMIT 200`,
+        [seekerId]
+      );
+      return r.rows;
+    }
   }
 }
 

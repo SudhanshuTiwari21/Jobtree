@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import { DM_Sans } from "next/font/google";
+import { SiteFooter } from "@/components/SiteFooter";
+import { SiteHeader } from "@/components/SiteHeader";
+import { site } from "@/lib/site";
 import "./globals.css";
 
 const dm = DM_Sans({
@@ -8,9 +11,19 @@ const dm = DM_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "Jobtree | Salon Hiring Platform",
-  description:
-    "Jobtree helps salon owners hire faster and job seekers find better opportunities.",
+  metadataBase: new URL(site.url),
+  title: {
+    default: "Jobtree | Salon Hiring Platform",
+    template: "%s | Jobtree",
+  },
+  description: site.description,
+  openGraph: {
+    title: "Jobtree | Salon Hiring Platform",
+    description: site.description,
+    url: site.url,
+    siteName: site.name,
+    type: "website",
+  },
 };
 
 export default function RootLayout({
@@ -20,8 +33,10 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className={`${dm.variable} font-sans ${dm.className}`}>
-        {children}
+      <body className={`${dm.variable} flex min-h-screen flex-col font-sans ${dm.className}`}>
+        <SiteHeader />
+        <div className="flex-1">{children}</div>
+        <SiteFooter />
       </body>
     </html>
   );

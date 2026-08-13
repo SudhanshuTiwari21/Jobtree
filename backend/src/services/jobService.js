@@ -315,7 +315,7 @@ class JobService {
           ...this._formatJob(row),
           salonName: row.salon_name,
           ownerName: row.owner_name,
-          salonPhone: row.salon_phone || null,
+          // Never expose salon phone to seekers — calls go through Twilio masking.
           salonVerificationStatus: row.salon_verification_status || 'unverified',
           salonPhotoUrls: photosBySalon.get(row.salon_id) || [],
         })),
@@ -441,8 +441,35 @@ class JobService {
 
       scored.sort((a, b) => b.score - a.score);
 
-      const total = scored.length;
-      const pageRows = scored.slice(offset, offset + limit).map((x) => x.row);
+      // Home feed: only jobs that match the seeker's job type (and preferred cities when set).
+      // Do not fall back to "all active jobs" — that made home look identical to browse-all.
+      let matched = scored;
+      if (preferredRole) {
+        matched = matched.filter(({ row }) => {
+          const jobRole = (row.job_role || '').trim();
+          if (jobRole && jobRole === preferredRole) return true;
+          // Taxonomy compound skills: categoryId/skill — treat category prefix as role match
+          let jobSkills = [];
+          try {
+            jobSkills = typeof row.skills === 'string' ? JSON.parse(row.skills) : (row.skills || []);
+          } catch { jobSkills = []; }
+          return (jobSkills || []).some((s) => String(s).startsWith(`${preferredRole}/`));
+        });
+      }
+      if (preferredCitySet.size > 0 || seekerCity) {
+        const locFiltered = matched.filter(({ row }) => {
+          const jobCity = (row.location || '').trim().toLowerCase();
+          if (!jobCity) return false;
+          if (seekerCity && jobCity === seekerCity) return true;
+          if (preferredCitySet.has(jobCity)) return true;
+          return false;
+        });
+        // Only apply location filter when it still leaves results; otherwise keep role matches.
+        if (locFiltered.length > 0) matched = locFiltered;
+      }
+
+      const total = matched.length;
+      const pageRows = matched.slice(offset, offset + limit).map((x) => x.row);
 
       // Presign salon photos for the returned page only
       const salonIds = [...new Set(pageRows.map((r) => r.salon_id).filter(Boolean))];
@@ -473,7 +500,7 @@ class JobService {
           ...this._formatJob(row),
           salonName: row.salon_name,
           ownerName: row.owner_name,
-          salonPhone: row.salon_phone || null,
+          // Never expose salon phone to seekers — calls go through Twilio masking.
           salonVerificationStatus: row.salon_verification_status || 'unverified',
           salonPhotoUrls: photosBySalon.get(row.salon_id) || [],
         })),

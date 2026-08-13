@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_responsive.dart';
 import '../data/job_taxonomy_catalog.dart';
+import '../theme/jobtree_theme.dart';
 
 /// Full-screen picker: choose category, then multi-select sub-skills. Returns [JobTaxonomyPickResult].
 class JobTaxonomySelectionScreen extends StatefulWidget {
@@ -29,6 +30,11 @@ class _JobTaxonomySelectionScreenState extends State<JobTaxonomySelectionScreen>
   String _query = '';
   JobTaxonomyCategory? _cat;
   final Set<String> _picked = {};
+  String? _expandedSectionId;
+  final Map<String, GlobalKey> _sectionKeys = {};
+
+  static const _barA = Color(0xFF3D3D7B);
+  static const _barB = Color(0xFFF9A825);
 
   @override
   void initState() {
@@ -36,6 +42,33 @@ class _JobTaxonomySelectionScreenState extends State<JobTaxonomySelectionScreen>
     _cat = widget.catalog.categoryById(widget.initialCategoryId);
     for (final x in widget.initialCompoundSkills) {
       _picked.add(x);
+    }
+    if (_cat != null) {
+      for (final sec in widget.catalog.sections) {
+        if (sec.categories.any((c) => c.id == _cat!.id)) {
+          _expandedSectionId = sec.id;
+          break;
+        }
+      }
+    }
+  }
+
+  GlobalKey _keyFor(String id) => _sectionKeys.putIfAbsent(id, GlobalKey.new);
+
+  void _onExpand(String sectionId, bool open) {
+    setState(() => _expandedSectionId = open ? sectionId : null);
+    if (open) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final ctx = _keyFor(sectionId).currentContext;
+        if (ctx != null) {
+          Scrollable.ensureVisible(
+            ctx,
+            alignment: 0.05,
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOut,
+          );
+        }
+      });
     }
   }
 
@@ -68,6 +101,21 @@ class _JobTaxonomySelectionScreenState extends State<JobTaxonomySelectionScreen>
             TextButton(
               onPressed: () {
                 final skills = _picked.where((e) => e.startsWith('${_cat!.id}/')).toList();
+                if (widget.forSeekerProfile &&
+                    _cat!.subcategories.isNotEmpty &&
+                    skills.isEmpty) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        hi
+                            ? 'कम से कम एक स्किल चुनें'
+                            : 'Select at least one skill',
+                      ),
+                      backgroundColor: Colors.orange,
+                    ),
+                  );
+                  return;
+                }
                 Navigator.pop(
                   context,
                   JobTaxonomyPickResult(categoryId: _cat!.id, compoundSkillIds: skills),
@@ -82,6 +130,7 @@ class _JobTaxonomySelectionScreenState extends State<JobTaxonomySelectionScreen>
   }
 
   Widget _buildCategoryStep(bool hi) {
+    final sections = widget.catalog.sections.where((s) => s.id != 'legacy_quick_roles').toList();
     return Column(
       children: [
         Padding(
@@ -98,9 +147,10 @@ class _JobTaxonomySelectionScreenState extends State<JobTaxonomySelectionScreen>
         ),
         Expanded(
           child: ListView.builder(
-            itemCount: widget.catalog.sections.where((s) => s.id != 'legacy_quick_roles').length,
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+            itemCount: sections.length,
             itemBuilder: (context, si) {
-              final sec = widget.catalog.sections.where((s) => s.id != 'legacy_quick_roles').elementAt(si);
+              final sec = sections[si];
               final children = sec.categories
                   .where((c) {
                     final q = _query.trim().toLowerCase();
@@ -111,26 +161,59 @@ class _JobTaxonomySelectionScreenState extends State<JobTaxonomySelectionScreen>
                   })
                   .toList();
               if (children.isEmpty) return const SizedBox.shrink();
-              return ExpansionTile(
-                initiallyExpanded: _query.trim().isNotEmpty,
-                title: Text(sec.labelFor(hi), style: const TextStyle(fontWeight: FontWeight.w600)),
-                children: children
-                    .map(
-                      (c) => ListTile(
-                        title: Text(c.labelFor(hi), maxLines: 2, overflow: TextOverflow.ellipsis),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () {
-                          setState(() {
-                            if (_cat?.id != c.id) {
-                              _picked.removeWhere((e) => !e.startsWith('${c.id}/'));
-                            }
-                            _cat = c;
-                            _step = 1;
-                          });
-                        },
+              final barColor = si.isEven ? _barA : _barB;
+              final expanded = _expandedSectionId == sec.id || _query.trim().isNotEmpty;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: KeyedSubtree(
+                  key: _keyFor(sec.id),
+                  child: Material(
+                    color: barColor.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(12),
+                    child: Theme(
+                      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                      child: ExpansionTile(
+                        key: ValueKey('${sec.id}-$expanded'),
+                        initiallyExpanded: expanded,
+                        onExpansionChanged: (open) => _onExpand(sec.id, open),
+                        tilePadding: const EdgeInsets.symmetric(horizontal: 10),
+                        childrenPadding: EdgeInsets.zero,
+                        dense: true,
+                        visualDensity: const VisualDensity(horizontal: 0, vertical: -2),
+                        collapsedShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        leading: Container(
+                          width: 4,
+                          height: 28,
+                          decoration: BoxDecoration(color: barColor, borderRadius: BorderRadius.circular(4)),
+                        ),
+                        title: Text(
+                          sec.labelFor(hi),
+                          style: TextStyle(fontWeight: FontWeight.w700, color: barColor, fontSize: 14),
+                        ),
+                        children: children
+                            .map(
+                              (c) => ListTile(
+                                dense: true,
+                                visualDensity: const VisualDensity(horizontal: 0, vertical: -2),
+                                title: Text(c.labelFor(hi), maxLines: 2, overflow: TextOverflow.ellipsis),
+                                trailing: const Icon(Icons.chevron_right),
+                                onTap: () {
+                                  setState(() {
+                                    if (_cat?.id != c.id) {
+                                      _picked.removeWhere((e) => !e.startsWith('${c.id}/'));
+                                    }
+                                    _cat = c;
+                                    _step = 1;
+                                  });
+                                },
+                              ),
+                            )
+                            .toList(),
                       ),
-                    )
-                    .toList(),
+                    ),
+                  ),
+                ),
               );
             },
           ),
@@ -142,7 +225,7 @@ class _JobTaxonomySelectionScreenState extends State<JobTaxonomySelectionScreen>
   Widget _buildSubStep(bool hi) {
     final c = _cat!;
     return ListView(
-      padding: AppResponsive.scrollScreenPadding(context, top: 16, bottom: 32),
+      padding: AppResponsive.scrollScreenPadding(context, top: 16, bottom: 24),
       children: [
         Text(
           c.labelFor(hi),
@@ -170,6 +253,8 @@ class _JobTaxonomySelectionScreenState extends State<JobTaxonomySelectionScreen>
                 overflow: TextOverflow.ellipsis,
               ),
               selected: on,
+              selectedColor: JobtreeColors.primary.withValues(alpha: 0.15),
+              checkmarkColor: JobtreeColors.primary,
               onSelected: (_) {
                 setState(() {
                   if (on) {

@@ -87,7 +87,7 @@ router.get(
       .optional()
       .isIn(['applied', 'shortlisted', 'interview', 'rejected', 'hired'])
       .withMessage('Invalid status filter'),
-    query('limit').optional().isInt({ min: 1, max: 100 }).withMessage('Limit must be 1-100'),
+    query('limit').optional().isInt({ min: 1, max: 500 }).withMessage('Limit must be 1-500'),
     query('offset').optional().isInt({ min: 0 }).withMessage('Offset must be >= 0'),
     handleValidationErrors,
   ],
@@ -130,7 +130,7 @@ router.get(
       .optional()
       .isIn(['applied', 'shortlisted', 'interview', 'rejected', 'hired'])
       .withMessage('Invalid status filter'),
-    query('limit').optional().isInt({ min: 1, max: 100 }).withMessage('Limit must be 1-100'),
+    query('limit').optional().isInt({ min: 1, max: 500 }).withMessage('Limit must be 1-500'),
     query('offset').optional().isInt({ min: 0 }).withMessage('Offset must be >= 0'),
     handleValidationErrors,
   ],

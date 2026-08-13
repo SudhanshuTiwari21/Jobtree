@@ -119,7 +119,7 @@ const salonDirectUploadAllowedTypes = new Set([
  */
 router.post(
   '/media/upload',
-  express.raw({ limit: '20mb', type: '*/*' }),
+  express.raw({ limit: '80mb', type: '*/*' }),
   asyncHandler(async (req, res) => {
     const rawCt = (req.get('Content-Type') || '').split(';')[0].trim().toLowerCase();
     if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
