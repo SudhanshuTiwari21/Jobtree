@@ -24,12 +24,18 @@ export function DownloadButton({ variant = "dark", className = "" }: Props) {
         whileHover={reduce ? undefined : { y: -3, scale: 1.03 }}
         whileTap={reduce ? undefined : { scale: 0.97 }}
         className={`relative inline-flex items-center gap-3 rounded-2xl px-4 py-2.5 ring-1 transition ${
-          isLight ? "bg-white text-ink ring-white/20" : "bg-ink text-white ring-ink/10"
+          isLight
+            ? "bg-white text-ink ring-white/20"
+            : "bg-brand-deep text-white ring-brand-deep/20 shadow-sm"
         }`}
       >
         <PlayStoreIcon />
         <span className="text-left leading-none">
-          <span className={`block text-[10px] font-medium tracking-wide ${isLight ? "text-slate-500" : "text-white/70"}`}>
+          <span
+            className={`block text-[10px] font-medium tracking-wide ${
+              isLight ? "text-slate-500" : "text-white/70"
+            }`}
+          >
             GET IT ON
           </span>
           <span className="mt-1 block text-[17px] font-semibold tracking-tight">Google Play</span>
