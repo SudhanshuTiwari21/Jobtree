@@ -9,13 +9,13 @@ import { site } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "About",
-  description: "About Jobtree Technologies Private Limited — salon hiring platform for India.",
+  description: "About Jobtree Technologies Private Limited — hiring platform for salons, wellness spas, and beauty clinics.",
 };
 
 const values = [
-  { title: "Intermediary", body: "We connect both sides. Hiring decisions stay with the salon and the professional." },
-  { title: "Privacy first", body: "OTP accounts, in-app chat, and masked calls so numbers are shared only when needed." },
-  { title: "India focused", body: "City-based jobs, Indian phone login, and support for how salon teams actually hire." },
+  { title: "Balanced marketplace", body: "We support both job owners and job seekers with equal product focus and clear workflows." },
+  { title: "Privacy first", body: "OTP login, in-app chat, and masked calls keep personal numbers protected until users choose otherwise." },
+  { title: "Beauty hiring focused", body: "Built specifically for salons, wellness spas, and beauty clinics in India." },
 ];
 
 export default function AboutPage() {
@@ -23,8 +23,8 @@ export default function AboutPage() {
     <PageShell>
       <PageHero
         eyebrow="About"
-        title="Built for salon hiring in India"
-        subtitle={`${site.legalName} helps salon owners find stylists, therapists, and staff — and helps beauty professionals find work — without exposing personal numbers on day one.`}
+        title="Built for beauty hiring in India"
+        subtitle={`${site.legalName} helps job owners hire faster and helps job seekers find better opportunities across salons, wellness spas, and beauty clinics.`}
       />
       <Inner className="grid gap-5 py-16 md:grid-cols-3">
         {values.map((item, i) => (

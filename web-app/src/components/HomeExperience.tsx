@@ -13,26 +13,34 @@ import { site } from "@/lib/site";
 
 const audiences = [
   {
-    kicker: "Salon owners",
-    title: "Hire the floor without sharing your number.",
-    body: "Post a role, review applicants, shortlist, and talk — chat and masked calls stay inside Jobtree until you choose otherwise.",
-    points: ["Job posts with city, shift, and skills", "Applicant pipeline", "In-app chat + masked call"],
+    kicker: "Job owners",
+    title: "Hire faster across salon, spa, and clinic roles.",
+    body: "Post roles, review applicants, shortlist, and coordinate safely. Chat and masked calls stay inside Jobtree until you decide to share more.",
+    points: [
+      "Post roles for salons, wellness spas, and beauty clinics",
+      "Structured applicant pipeline",
+      "In-app chat with masked calling",
+    ],
   },
   {
-    kicker: "Beauty professionals",
-    title: "Find salon work. Apply in minutes.",
-    body: "Build a profile with skills and work photos. Browse openings near you and track every application.",
-    points: ["Role and city discovery", "One-tap apply", "Updates when you are shortlisted"],
+    kicker: "Job seekers",
+    title: "Discover quality beauty jobs and apply quickly.",
+    body: "Build your profile with skills and work photos. Explore nearby roles and track every application from one dashboard.",
+    points: [
+      "Discover jobs by role, city, and shift",
+      "Fast and simple application flow",
+      "Status updates when shortlisted or contacted",
+    ],
   },
 ];
 
 const features = [
-  { title: "Job posting", body: "Publish salon roles with pay range, shift, and must-have skills." },
-  { title: "Smart apply", body: "Seekers apply from the job card. Owners see a clean candidate list." },
-  { title: "In-app chat", body: "Conversation stays on the application. No leaked WhatsApp groups." },
+  { title: "Role posting", body: "Publish openings for salons, wellness spas, and beauty clinics with pay range, shift, and key skills." },
+  { title: "Smart applications", body: "Job seekers apply quickly while job owners receive organized candidate lists." },
+  { title: "In-app chat", body: "Conversations stay linked to each application for clear context and follow-ups." },
   { title: "Masked calling", body: "Both sides dial a Jobtree number. Real mobiles stay hidden." },
-  { title: "Interviews", body: "Move people from shortlist to interview without leaving the app." },
-  { title: "Notifications", body: "Push alerts when someone applies, replies, or schedules a call." },
+  { title: "Interview flow", body: "Move candidates from shortlist to interview in a simple, trackable process." },
+  { title: "Live notifications", body: "Get timely alerts when someone applies, replies, or schedules a call." },
 ];
 
 const steps = [
@@ -59,8 +67,7 @@ export function HomeExperience() {
           <motion.div style={{ y: heroY, opacity: heroOpacity }}>
             <PageEyebrow>Official product site</PageEyebrow>
             <h1 className="mt-6 max-w-xl text-4xl font-bold leading-[1.1] tracking-tight sm:text-5xl lg:text-[3.4rem]">
-              The hiring app for{" "}
-              <span className="text-gold">salons</span> and beauty professionals.
+              Hiring for <span className="text-gold">salons, wellness spas, and beauty clinics</span>.
             </h1>
             <p className="mt-5 max-w-lg text-base leading-7 text-white/70 md:text-lg">
               {site.description}
@@ -72,7 +79,7 @@ export function HomeExperience() {
               </InteractiveButton>
             </div>
             <p className="mt-4 text-xs text-white/45">
-              Android app on Google Play — listing goes live soon.
+              Android app on Google Play. Listing goes live soon.
             </p>
           </motion.div>
           <motion.div style={{ y: phoneY }} className="[perspective:1200px]">
@@ -88,7 +95,7 @@ export function HomeExperience() {
           <Reveal>
             <PageEyebrow>Who it is for</PageEyebrow>
             <h2 className="mt-4 text-3xl font-bold tracking-tight text-ink md:text-4xl">
-              One platform. Two clear sides.
+              One platform with equal focus on both sides.
             </h2>
           </Reveal>
           <div className="mt-10 grid gap-6 lg:grid-cols-2">
@@ -118,7 +125,7 @@ export function HomeExperience() {
           <Reveal>
             <PageEyebrow>Product</PageEyebrow>
             <h2 className="mt-4 text-3xl font-bold tracking-tight text-ink md:text-4xl">
-              Everything you need to hire — or get hired
+              Everything needed to hire or get hired
             </h2>
           </Reveal>
           <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -140,7 +147,7 @@ export function HomeExperience() {
           <Reveal>
             <PageEyebrow>How it works</PageEyebrow>
             <h2 className="mt-4 text-3xl font-bold tracking-tight text-ink md:text-4xl">
-              From opening to offer
+              From opening to final hiring
             </h2>
           </Reveal>
           <ol className="mt-12 grid gap-8 md:grid-cols-4">

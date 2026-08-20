@@ -1,9 +1,9 @@
 export const site = {
   name: "Jobtree",
   legalName: "JOBTREE TECHNOLOGIES PRIVATE LIMITED",
-  tagline: "Hiring platform connecting salons with skilled beauty professionals.",
+  tagline: "Hiring platform for salons, wellness spas, and beauty clinics.",
   description:
-    "Jobtree helps salon owners post jobs, manage candidates, and hire faster, while beauty professionals discover salon jobs and apply in minutes.",
+    "Jobtree helps job owners post roles and hire faster, while job seekers discover verified opportunities across salons, wellness spas, and beauty clinics.",
   url: "https://jobtree.org.in",
   email: "support@jobtree.org.in",
   phoneDisplay: "+91 91490 67934",

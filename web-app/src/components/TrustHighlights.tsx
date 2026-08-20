@@ -8,8 +8,8 @@ const items = [
   {
     id: "owners",
     title: "Built for both sides",
-    short: "Salons hire. Professionals apply.",
-    detail: "One app for salon owners and beauty staff — posting, applying, and hiring in the same place.",
+    short: "Job owners hire. Job seekers apply.",
+    detail: "One platform for business owners and professionals, with balanced tools for posting, applying, screening, and hiring.",
     icon: (
       <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8">
         <path d="M8 14a4 4 0 1 0-4-4 4 4 0 0 0 4 4Zm8 0a4 4 0 1 0-4-4 4 4 0 0 0 4 4Z" />
@@ -43,9 +43,9 @@ const items = [
   },
   {
     id: "india",
-    title: "Made for salon India",
+    title: "Made for beauty hiring in India",
     short: "City, shift, and role first.",
-    detail: "Hiring here is local and shift-based. Jobtree is built around salon roles, not generic IT jobs.",
+    detail: "Hiring is local and shift-based. Jobtree is designed for salons, wellness spas, and beauty clinics.",
     icon: (
       <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8">
         <path d="M12 21s7-5.4 7-11a7 7 0 1 0-14 0c0 5.6 7 11 7 11Z" />
