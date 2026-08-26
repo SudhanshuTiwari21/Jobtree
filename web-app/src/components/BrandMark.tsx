@@ -2,8 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 
 /**
- * Same lockup as the Flutter app (JobtreeSplashLogo):
- * purple split-tree icon with TM + Jobtree wordmark.
+ * App lockup: purple tree icon + Jobtree wordmark with TM over the text.
  */
 export function BrandMark({
   compact = false,
@@ -14,14 +13,14 @@ export function BrandMark({
   tone?: "dark" | "light";
 }) {
   const iconW = compact ? 28 : 34;
-  const iconH = Math.round((iconW * 73) / 82);
-  const textW = compact ? 96 : 118;
-  const textH = Math.round((textW * 35) / 162);
+  const iconH = Math.round((iconW * 73) / 68);
+  const textW = compact ? 108 : 132;
+  const textH = Math.round((textW * 40) / 178);
   const onDark = tone === "light";
 
   const mark = (
     <>
-      <Image src="/logo_tm_icon.svg" alt="" width={iconW} height={iconH} priority />
+      <Image src="/logo_mark.svg" alt="" width={iconW} height={iconH} priority />
       <Image src="/logo_tm_text.svg" alt="Jobtree" width={textW} height={textH} priority />
     </>
   );

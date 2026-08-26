@@ -427,15 +427,16 @@ class JobtreeApp extends StatelessWidget {
 
 // ============== SPLIT LOGO (icon + TM + wordmark) ==============
 
-/// Design sizes from SVG viewBoxes: icon 68×73, wordmark 162×35.
+/// Design sizes from SVG viewBoxes: icon 68×73, wordmark+TM 178×40.
 class JobtreeSplashLogoMetrics {
   JobtreeSplashLogoMetrics._();
 
-  /// SVG viewBox includes TM text to the right of the purple mark (82×73).
-  static const double iconViewW = 82;
+  /// Purple mark only (TM sits on the wordmark, not the icon).
+  static const double iconViewW = 68;
   static const double iconViewH = 73;
-  static const double textViewW = 162;
-  static const double textViewH = 35;
+  /// Wordmark includes TM superscript above the end of "Jobtree".
+  static const double textViewW = 178;
+  static const double textViewH = 40;
 
   static const double baseIconW = 88;
   static double get baseIconH => baseIconW * iconViewH / iconViewW;
@@ -444,7 +445,7 @@ class JobtreeSplashLogoMetrics {
   static const double baseGap = 14;
 }
 
-/// Purple split-tree icon with embedded black **TM** (see logo_tm_icon.svg).
+/// Purple split-tree icon (see logo_tm_icon.svg). TM is on the wordmark.
 class JobtreeSplitLogoIcon extends StatelessWidget {
   final double width;
   final double height;
