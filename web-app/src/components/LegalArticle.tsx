@@ -1,7 +1,11 @@
+"use client";
+
 import Link from "next/link";
-import type { LegalSection } from "@/lib/legal";
+import type { LegalSection } from "@/lib/i18n/legal";
 import { PageHero } from "./PageHero";
 import { Inner, PageShell, SurfaceCard } from "./PageShell";
+import { useLanguage } from "./LanguageProvider";
+import { commonLabels } from "@/lib/i18n/common";
 
 export function LegalArticle({
   eyebrow,
@@ -14,6 +18,9 @@ export function LegalArticle({
   subtitle: string;
   sections: LegalSection[];
 }) {
+  const { lang } = useLanguage();
+  const links = commonLabels[lang].legalLinks;
+
   return (
     <PageShell>
       <PageHero eyebrow={eyebrow} title={title} subtitle={subtitle} />
@@ -29,16 +36,16 @@ export function LegalArticle({
           </div>
           <div className="mt-10 flex flex-wrap gap-4 border-t border-[#E8ECF4] pt-6">
             <Link href="/terms" className="text-sm font-medium text-brand hover:underline">
-              Terms
+              {links.terms}
             </Link>
             <Link href="/privacy-policy" className="text-sm font-medium text-brand hover:underline">
-              Privacy
+              {links.privacy}
             </Link>
             <Link href="/refund-policy" className="text-sm font-medium text-brand hover:underline">
-              Refunds
+              {links.refund}
             </Link>
             <Link href="/contact" className="text-sm font-medium text-brand hover:underline">
-              Contact
+              {links.contact}
             </Link>
           </div>
         </SurfaceCard>

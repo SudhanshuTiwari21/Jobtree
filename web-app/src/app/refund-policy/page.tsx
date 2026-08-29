@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
-import { LegalArticle } from "@/components/LegalArticle";
-import { refundSections } from "@/lib/legal";
+import { LegalContent } from "@/components/content/LegalContent";
 
 export const metadata: Metadata = {
   title: "Refund Policy",
@@ -8,12 +7,5 @@ export const metadata: Metadata = {
 };
 
 export default function RefundPolicyPage() {
-  return (
-    <LegalArticle
-      eyebrow="Legal"
-      title="Refund Policy"
-      subtitle="How payments and refunds work on Jobtree"
-      sections={refundSections}
-    />
-  );
+  return <LegalContent kind="refund" />;
 }

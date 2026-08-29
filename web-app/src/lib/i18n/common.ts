@@ -1,0 +1,92 @@
+import type { Lang } from "./language";
+
+export const commonLabels: Record<
+  Lang,
+  {
+    menu: string;
+    close: string;
+    comingSoon: string;
+    getItOn: string;
+    playAlmostReady: string;
+    playAlmostReadyBody: string;
+    notifyMe: string;
+    footerCompany: string;
+    footerLegal: string;
+    footerContact: string;
+    footerTagline: string;
+    footerCopyrightSuffix: string;
+    whatsapp: string;
+    legalNav: { terms: string; privacy: string; refund: string };
+    legalEyebrow: string;
+    legalLinks: { terms: string; privacy: string; refund: string; contact: string };
+    notFoundEyebrow: string;
+    notFoundTitle: string;
+    notFoundBody: string;
+    notFoundCta: string;
+  }
+> = {
+  hi: {
+    menu: "मेन्यू",
+    close: "बंद",
+    comingSoon: "जल्द आ रहा है",
+    getItOn: "डाउनलोड करें",
+    playAlmostReady: "Google Play पर जल्द उपलब्ध",
+    playAlmostReadyBody:
+      "Android ऐप अभी लाइव नहीं है। लॉन्च होते ही सूचना पाने के लिए हमें लिखें।",
+    notifyMe: "मुझे सूचित करें",
+    footerCompany: "कंपनी",
+    footerLegal: "कानूनी",
+    footerContact: "संपर्क",
+    footerTagline: "सैलून भर्ती — भारत के लिए बना।",
+    footerCopyrightSuffix: "भारत में ब्यूटी भर्ती के लिए बना।",
+    whatsapp: "WhatsApp",
+    legalNav: {
+      terms: "सेवा की शर्तें",
+      privacy: "प्राइवेसी नीति",
+      refund: "रिफंड नीति",
+    },
+    legalEyebrow: "कानूनी",
+    legalLinks: {
+      terms: "शर्तें",
+      privacy: "प्राइवेसी",
+      refund: "रिफंड",
+      contact: "संपर्क",
+    },
+    notFoundEyebrow: "404",
+    notFoundTitle: "पेज नहीं मिला",
+    notFoundBody: "यह लिंक Jobtree वेबसाइट पर मौजूद नहीं है।",
+    notFoundCta: "होम पर वापस",
+  },
+  en: {
+    menu: "Menu",
+    close: "Close",
+    comingSoon: "Coming soon",
+    getItOn: "GET IT ON",
+    playAlmostReady: "Play listing is almost ready",
+    playAlmostReadyBody:
+      "The Android download is not live yet. Ask us to notify you when it drops.",
+    notifyMe: "Notify me",
+    footerCompany: "Company",
+    footerLegal: "Legal",
+    footerContact: "Contact",
+    footerTagline: "Salon hiring, built for India.",
+    footerCopyrightSuffix: "Salon hiring, built for India.",
+    whatsapp: "WhatsApp",
+    legalNav: {
+      terms: "Terms of Service",
+      privacy: "Privacy Policy",
+      refund: "Refund Policy",
+    },
+    legalEyebrow: "Legal",
+    legalLinks: {
+      terms: "Terms",
+      privacy: "Privacy",
+      refund: "Refunds",
+      contact: "Contact",
+    },
+    notFoundEyebrow: "404",
+    notFoundTitle: "Page not found",
+    notFoundBody: "That link does not exist on the Jobtree website.",
+    notFoundCta: "Back to home",
+  },
+};

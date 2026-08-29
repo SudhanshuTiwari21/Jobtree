@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
-import { LegalArticle } from "@/components/LegalArticle";
-import { privacySections } from "@/lib/legal";
-import { site } from "@/lib/site";
+import { LegalContent } from "@/components/content/LegalContent";
 
 export const metadata: Metadata = {
   title: "Privacy Policy",
@@ -9,12 +7,5 @@ export const metadata: Metadata = {
 };
 
 export default function PrivacyPolicyPage() {
-  return (
-    <LegalArticle
-      eyebrow="Legal"
-      title="Privacy Policy"
-      subtitle={`Effective Date: ${site.privacyEffective}`}
-      sections={privacySections}
-    />
-  );
+  return <LegalContent kind="privacy" />;
 }

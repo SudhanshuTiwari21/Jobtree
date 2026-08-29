@@ -3,6 +3,9 @@
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useState } from "react";
 import Link from "next/link";
+import { useLanguage } from "@/components/LanguageProvider";
+import { commonLabels } from "@/lib/i18n/common";
+import { hiFont } from "@/lib/i18n/utils";
 
 type Props = {
   variant?: "light" | "dark";
@@ -10,16 +13,19 @@ type Props = {
 };
 
 export function DownloadButton({ variant = "dark", className = "" }: Props) {
+  const { lang } = useLanguage();
+  const copy = commonLabels[lang];
+
   const isLight = variant === "light";
   const reduce = useReducedMotion();
   const [open, setOpen] = useState(false);
 
   return (
-    <span className={`relative inline-flex flex-col items-start ${className}`}>
+    <span className={`relative inline-flex flex-col items-start ${className} ${hiFont(lang)}`}>
       <motion.button
         type="button"
         aria-haspopup="dialog"
-        title="Google Play download coming soon"
+        title={copy.playAlmostReady}
         onClick={() => setOpen((v) => !v)}
         whileHover={reduce ? undefined : { y: -3, scale: 1.03 }}
         whileTap={reduce ? undefined : { scale: 0.97 }}
@@ -36,7 +42,7 @@ export function DownloadButton({ variant = "dark", className = "" }: Props) {
               isLight ? "text-slate-500" : "text-white/70"
             }`}
           >
-            GET IT ON
+            {copy.getItOn}
           </span>
           <span className="mt-1 block text-[17px] font-semibold tracking-tight">Google Play</span>
         </span>
@@ -45,7 +51,7 @@ export function DownloadButton({ variant = "dark", className = "" }: Props) {
           transition={{ duration: 1.8, repeat: Infinity, ease: "easeInOut" }}
           className="absolute -right-2 -top-2 rounded-full bg-gold px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-ink shadow-sm"
         >
-          Coming soon
+          {copy.comingSoon}
         </motion.span>
       </motion.button>
 
@@ -57,16 +63,14 @@ export function DownloadButton({ variant = "dark", className = "" }: Props) {
             exit={{ opacity: 0, y: 8, scale: 0.96 }}
             className="absolute left-0 top-[calc(100%+10px)] z-50 w-64 rounded-2xl border border-[#E8ECF4] bg-white p-4 text-left shadow-lift"
           >
-            <p className="text-sm font-semibold text-ink">Play listing is almost ready</p>
-            <p className="mt-1 text-xs leading-5 text-slate-600">
-              The Android download is not live yet. Ask us to notify you when it drops.
-            </p>
+            <p className="text-sm font-semibold text-ink">{copy.playAlmostReady}</p>
+            <p className="mt-1 text-xs leading-5 text-slate-600">{copy.playAlmostReadyBody}</p>
             <Link
               href="/contact"
               className="mt-3 inline-flex rounded-xl bg-brand px-3 py-2 text-xs font-semibold text-white hover:bg-brand-deep"
               onClick={() => setOpen(false)}
             >
-              Notify me
+              {copy.notifyMe}
             </Link>
           </motion.div>
         )}

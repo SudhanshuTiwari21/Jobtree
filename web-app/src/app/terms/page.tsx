@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
-import { LegalArticle } from "@/components/LegalArticle";
-import { termsSections } from "@/lib/legal";
-import { site } from "@/lib/site";
+import { LegalContent } from "@/components/content/LegalContent";
 
 export const metadata: Metadata = {
   title: "Terms of Service",
@@ -9,12 +7,5 @@ export const metadata: Metadata = {
 };
 
 export default function TermsPage() {
-  return (
-    <LegalArticle
-      eyebrow="Legal"
-      title="Terms and Conditions"
-      subtitle={`Owned and operated by ${site.legalName}`}
-      sections={termsSections}
-    />
-  );
+  return <LegalContent kind="terms" />;
 }

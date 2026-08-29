@@ -2,14 +2,15 @@
 
 import { motion, useMotionValue, useReducedMotion, useSpring, useTransform } from "framer-motion";
 import { useState } from "react";
-
-const jobs = [
-  { role: "Hair Stylist", city: "Bengaluru · Full time", pay: "₹18–25k" },
-  { role: "Beauty Therapist", city: "Pune · Morning shift", pay: "₹15–22k" },
-  { role: "Salon Manager", city: "Delhi · Experienced", pay: "₹30–40k" },
-];
+import { useLanguage } from "@/components/LanguageProvider";
+import { getHomeCopy } from "@/lib/i18n/home";
+import { hiFont } from "@/lib/i18n/utils";
 
 export function PhoneMock() {
+  const { lang } = useLanguage();
+  const { phone } = getHomeCopy(lang);
+  const hiClass = hiFont(lang);
+
   const reduce = useReducedMotion();
   const mx = useMotionValue(0);
   const my = useMotionValue(0);
@@ -26,7 +27,7 @@ export function PhoneMock() {
 
   return (
     <motion.div
-      className="relative mx-auto w-[280px] sm:w-[300px]"
+      className={`relative mx-auto w-[280px] sm:w-[300px] ${hiClass}`}
       onMouseMove={onMove}
       onMouseLeave={() => {
         mx.set(0);
@@ -41,11 +42,11 @@ export function PhoneMock() {
         <div className="absolute left-1/2 top-2 z-10 h-5 w-24 -translate-x-1/2 rounded-full bg-[#0F1220]" />
         <div className="bg-brand px-5 pb-5 pt-8 text-white">
           <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/60">Jobtree</p>
-          <p className="mt-1 text-lg font-semibold">Find salon work</p>
-          <div className="mt-3 rounded-xl bg-white/15 px-3 py-2 text-xs text-white/80">Search roles, city, shift</div>
+          <p className="mt-1 text-lg font-semibold">{phone.headline}</p>
+          <div className="mt-3 rounded-xl bg-white/15 px-3 py-2 text-xs text-white/80">{phone.search}</div>
         </div>
         <div className="space-y-3 px-3 py-4">
-          {jobs.map((job, i) => (
+          {phone.jobs.map((job, i) => (
             <button
               key={job.role}
               type="button"
@@ -69,7 +70,7 @@ export function PhoneMock() {
           ))}
         </div>
         <div className="flex justify-around border-t border-slate-200 bg-white px-2 py-3 text-[10px] font-semibold text-slate-400">
-          {["Jobs", "Apply", "Chat", "Profile"].map((tab, i) => (
+          {phone.tabs.map((tab, i) => (
             <span key={tab} className={i === 0 ? "text-brand" : ""}>
               {tab}
             </span>

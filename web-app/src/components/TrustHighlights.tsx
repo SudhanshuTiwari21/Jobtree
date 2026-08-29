@@ -3,64 +3,47 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useState } from "react";
 import { Inner } from "@/components/PageShell";
+import { useLanguage } from "@/components/LanguageProvider";
+import { getHomeCopy } from "@/lib/i18n/home";
+import { hiFont } from "@/lib/i18n/utils";
 
-const items = [
-  {
-    id: "owners",
-    title: "Built for both sides",
-    short: "Job owners hire. Job seekers apply.",
-    detail: "One platform for business owners and professionals, with balanced tools for posting, applying, screening, and hiring.",
-    icon: (
-      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8">
-        <path d="M8 14a4 4 0 1 0-4-4 4 4 0 0 0 4 4Zm8 0a4 4 0 1 0-4-4 4 4 0 0 0 4 4Z" />
-        <path d="M2.5 20a5.5 5.5 0 0 1 11 0M10.5 20a5.5 5.5 0 0 1 11 0" />
-      </svg>
-    ),
-  },
-  {
-    id: "otp",
-    title: "OTP, not passwords",
-    short: "Sign in with your phone.",
-    detail: "Owners and seekers log in with a one-time code. No weak passwords sitting on a shared salon phone.",
-    icon: (
-      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8">
-        <rect x="6" y="3" width="12" height="18" rx="2.5" />
-        <path d="M10 17h4" />
-      </svg>
-    ),
-  },
-  {
-    id: "mask",
-    title: "Numbers stay private",
-    short: "Masked calling by default.",
-    detail: "When you tap Call, both sides see a Jobtree number — not each other’s personal mobile.",
-    icon: (
-      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8">
-        <path d="M7 8a5 5 0 0 1 10 0v3a5 5 0 0 1-10 0V8Z" />
-        <path d="M12 14v3M9 20h6" />
-      </svg>
-    ),
-  },
-  {
-    id: "india",
-    title: "Made for beauty hiring in India",
-    short: "City, shift, and role first.",
-    detail: "Hiring is local and shift-based. Jobtree is designed for salons, wellness spas, and beauty clinics.",
-    icon: (
-      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8">
-        <path d="M12 21s7-5.4 7-11a7 7 0 1 0-14 0c0 5.6 7 11 7 11Z" />
-        <circle cx="12" cy="10" r="2.2" />
-      </svg>
-    ),
-  },
-];
+const icons: Record<string, React.ReactNode> = {
+  owners: (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8">
+      <path d="M8 14a4 4 0 1 0-4-4 4 4 0 0 0 4 4Zm8 0a4 4 0 1 0-4-4 4 4 0 0 0 4 4Z" />
+      <path d="M2.5 20a5.5 5.5 0 0 1 11 0M10.5 20a5.5 5.5 0 0 1 11 0" />
+    </svg>
+  ),
+  otp: (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8">
+      <rect x="6" y="3" width="12" height="18" rx="2.5" />
+      <path d="M10 17h4" />
+    </svg>
+  ),
+  mask: (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8">
+      <path d="M7 8a5 5 0 0 1 10 0v3a5 5 0 0 1-10 0V8Z" />
+      <path d="M12 14v3M9 20h6" />
+    </svg>
+  ),
+  india: (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8">
+      <path d="M12 21s7-5.4 7-11a7 7 0 1 0-14 0c0 5.6 7 11 7 11Z" />
+      <circle cx="12" cy="10" r="2.2" />
+    </svg>
+  ),
+};
 
 export function TrustHighlights() {
+  const { lang } = useLanguage();
+  const copy = getHomeCopy(lang);
+  const items = copy.trust.map((item) => ({ ...item, icon: icons[item.id] }));
   const [active, setActive] = useState(items[0].id);
   const current = items.find((item) => item.id === active) ?? items[0];
+  const hiClass = hiFont(lang);
 
   return (
-    <div className="relative z-20 -mt-2 pb-6">
+    <div className={`relative z-20 -mt-2 pb-6 ${hiClass}`}>
       <Inner>
         <div className="rounded-[1.75rem] border border-white/10 bg-white/10 p-3 shadow-phone backdrop-blur-xl md:p-4">
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
