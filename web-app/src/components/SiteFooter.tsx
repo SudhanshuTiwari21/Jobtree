@@ -13,6 +13,7 @@ const legalPaths = [
   { href: "/terms", key: "terms" as const },
   { href: "/privacy-policy", key: "privacy" as const },
   { href: "/refund-policy", key: "refund" as const },
+  { href: "/delete-account", key: "deleteAccount" as const },
 ];
 
 export function SiteFooter() {

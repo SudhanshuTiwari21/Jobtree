@@ -24,4 +24,5 @@ export const legalNav = [
   { href: "/terms", label: "Terms of Service" },
   { href: "/privacy-policy", label: "Privacy Policy" },
   { href: "/refund-policy", label: "Refund Policy" },
+  { href: "/delete-account", label: "Delete account" },
 ] as const;

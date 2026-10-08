@@ -44,6 +44,9 @@ export function LegalArticle({
             <Link href="/refund-policy" className="text-sm font-medium text-brand hover:underline">
               {links.refund}
             </Link>
+            <Link href="/delete-account" className="text-sm font-medium text-brand hover:underline">
+              {links.deleteAccount}
+            </Link>
             <Link href="/contact" className="text-sm font-medium text-brand hover:underline">
               {links.contact}
             </Link>

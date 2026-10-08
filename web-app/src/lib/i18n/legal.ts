@@ -403,7 +403,8 @@ However, no digital platform can guarantee 100% security.`,
 • Delete your account
 • Withdraw consent for communication
 
-You can manage these preferences through your account settings or by contacting us.`,
+To request account and data deletion, visit ${site.url}/delete-account or email ${site.email}.
+You can also manage preferences through your account settings or by contacting us.`,
       },
       {
         title: "7. Data Retention",
@@ -536,7 +537,8 @@ c) डिवाइस और तकनीकी जानकारी
 • खाता हटाने का
 • संचार की सहमति वापस लेने का
 
-इन्हें खाता सेटिंग्स या हमसे संपर्क करके प्रबंधित कर सकते हैं।`,
+खाता और डेटा हटाने का अनुरोध करने के लिए ${site.url}/delete-account पर जाएँ या ${site.email} पर ईमेल करें।
+इन्हें खाता सेटिंग्स या हमसे संपर्क करके भी प्रबंधित कर सकते हैं।`,
       },
       {
         title: "7. डेटा संग्रहण",

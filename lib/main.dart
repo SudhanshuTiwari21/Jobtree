@@ -1170,6 +1170,10 @@ class AppLocalizations {
       : 'By using Jobtree, you agree to the Terms and Privacy Policy';
   String get terms => language == Language.hindi ? 'शर्तें' : 'Terms';
   String get privacyPolicy => language == Language.hindi ? 'गोपनीयता नीति' : 'Privacy Policy';
+  String get deleteAccount => language == Language.hindi ? 'खाता हटाएँ' : 'Delete account';
+  String get deleteAccountSubtitle => language == Language.hindi
+      ? 'खाता और डेटा हटाने का अनुरोध'
+      : 'Request account and data deletion';
 
   // Account Created Success Screen
   String get accountCreatedSuccess => language == Language.hindi ? 'आपका खाता सफलतापूर्वक बनाया गया था!' : 'Your account was successfully created!';
@@ -22134,6 +22138,36 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
       }
     }
   }
+
+  Future<void> _openDeleteAccount() async {
+    final uri = JobtreeLegalContent.deleteAccountUri;
+    try {
+      final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!ok && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              widget.selectedLanguage == Language.hindi
+                  ? 'लिंक नहीं खुल सका'
+                  : 'Could not open the link',
+            ),
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              widget.selectedLanguage == Language.hindi
+                  ? 'लिंक नहीं खुल सका'
+                  : 'Could not open the link',
+            ),
+          ),
+        );
+      }
+    }
+  }
   
   Future<void> _submitTicket() async {
     if (_selectedIssueType == null) {
@@ -22359,6 +22393,13 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
                         subtitle: JobtreeLegalContent.supportEmail,
                         onTap: _emailSupport,
                       ),
+                      const SizedBox(height: 8),
+                      _buildQuickHelpButton(
+                        icon: Icons.delete_outline,
+                        label: _localizations.deleteAccount,
+                        subtitle: _localizations.deleteAccountSubtitle,
+                        onTap: _openDeleteAccount,
+                      ),
                     ],
                   ),
                   const SizedBox(height: 28),
@@ -22455,6 +22496,13 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
                           style: TextStyle(fontSize: 14, color: Colors.grey.shade700),
                         ),
                       ),
+                      TextButton(
+                        onPressed: _openDeleteAccount,
+                        child: Text(
+                          _localizations.deleteAccount,
+                          style: TextStyle(fontSize: 14, color: Colors.grey.shade700),
+                        ),
+                      ),
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                         child: Text(
@@ -22470,7 +22518,7 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
             ),
     );
   }
-  
+
   Widget _buildQuickHelpButton({
     required IconData icon,
     required String label,

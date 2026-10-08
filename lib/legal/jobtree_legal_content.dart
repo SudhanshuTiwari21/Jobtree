@@ -13,9 +13,12 @@ class JobtreeLegalContent {
   static const supportWhatsAppDigits = '919149067934';
   static const supportPhoneTel = '+919149067934';
   static const privacyEffectiveDate = '01/08/2026';
+  static const deleteAccountUrl = 'https://jobtree.org.in/delete-account';
 
   static Uri get supportEmailUri =>
       Uri.parse('mailto:$supportEmail?subject=${Uri.encodeComponent('Jobtree Support')}');
+
+  static Uri get deleteAccountUri => Uri.parse(deleteAccountUrl);
 
   static Uri get supportWhatsAppUri =>
       Uri.parse('https://wa.me/$supportWhatsAppDigits');
@@ -342,7 +345,8 @@ class JobtreeLegalContent {
       '• Update or correct your information\n'
       '• Delete your account\n'
       '• Withdraw consent for communication\n\n'
-      'You can manage these preferences through your account settings or by contacting us.',
+      'To request account and data deletion, visit $deleteAccountUrl or email $supportEmail.\n'
+      'You can also manage preferences through your account settings or by contacting us.',
     ),
     LegalSection(
       '7. Data Retention',
@@ -435,7 +439,8 @@ class JobtreeLegalContent {
       '• अपनी जानकारी देखना\n'
       '• जानकारी अपडेट करना\n'
       '• अकाउंट हटाना\n'
-      '• नोटिफिकेशन से बाहर निकलना',
+      '• नोटिफिकेशन से बाहर निकलना\n\n'
+      'खाता और डेटा हटाने का अनुरोध: $deleteAccountUrl या $supportEmail पर ईमेल करें।',
     ),
     LegalSection(
       '7. डेटा संग्रह अवधि',

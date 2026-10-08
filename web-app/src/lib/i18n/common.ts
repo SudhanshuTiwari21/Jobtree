@@ -16,9 +16,9 @@ export const commonLabels: Record<
     footerTagline: string;
     footerCopyrightSuffix: string;
     whatsapp: string;
-    legalNav: { terms: string; privacy: string; refund: string };
+    legalNav: { terms: string; privacy: string; refund: string; deleteAccount: string };
     legalEyebrow: string;
-    legalLinks: { terms: string; privacy: string; refund: string; contact: string };
+    legalLinks: { terms: string; privacy: string; refund: string; deleteAccount: string; contact: string };
     notFoundEyebrow: string;
     notFoundTitle: string;
     notFoundBody: string;
@@ -44,12 +44,14 @@ export const commonLabels: Record<
       terms: "सेवा की शर्तें",
       privacy: "प्राइवेसी नीति",
       refund: "रिफंड नीति",
+      deleteAccount: "खाता हटाएँ",
     },
     legalEyebrow: "कानूनी",
     legalLinks: {
       terms: "शर्तें",
       privacy: "प्राइवेसी",
       refund: "रिफंड",
+      deleteAccount: "खाता हटाएँ",
       contact: "संपर्क",
     },
     notFoundEyebrow: "404",
@@ -76,12 +78,14 @@ export const commonLabels: Record<
       terms: "Terms of Service",
       privacy: "Privacy Policy",
       refund: "Refund Policy",
+      deleteAccount: "Delete account",
     },
     legalEyebrow: "Legal",
     legalLinks: {
       terms: "Terms",
       privacy: "Privacy",
       refund: "Refunds",
+      deleteAccount: "Delete account",
       contact: "Contact",
     },
     notFoundEyebrow: "404",
