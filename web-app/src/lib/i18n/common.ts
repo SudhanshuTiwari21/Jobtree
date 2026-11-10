@@ -7,6 +7,7 @@ export const commonLabels: Record<
     close: string;
     comingSoon: string;
     getItOn: string;
+    downloadOnPlay: string;
     playAlmostReady: string;
     playAlmostReadyBody: string;
     notifyMe: string;
@@ -30,9 +31,9 @@ export const commonLabels: Record<
     close: "बंद",
     comingSoon: "जल्द आ रहा है",
     getItOn: "डाउनलोड करें",
-    playAlmostReady: "Google Play पर जल्द उपलब्ध",
-    playAlmostReadyBody:
-      "Android ऐप अभी लाइव नहीं है। लॉन्च होते ही सूचना पाने के लिए हमें लिखें।",
+    downloadOnPlay: "Google Play पर Jobtree डाउनलोड करें",
+    playAlmostReady: "Google Play पर उपलब्ध",
+    playAlmostReadyBody: "Android ऐप Google Play पर लाइव है — अभी डाउनलोड करें।",
     notifyMe: "मुझे सूचित करें",
     footerCompany: "कंपनी",
     footerLegal: "कानूनी",
@@ -64,9 +65,9 @@ export const commonLabels: Record<
     close: "Close",
     comingSoon: "Coming soon",
     getItOn: "GET IT ON",
-    playAlmostReady: "Play listing is almost ready",
-    playAlmostReadyBody:
-      "The Android download is not live yet. Ask us to notify you when it drops.",
+    downloadOnPlay: "Download Jobtree on Google Play",
+    playAlmostReady: "Available on Google Play",
+    playAlmostReadyBody: "The Android app is live on Google Play — download it now.",
     notifyMe: "Notify me",
     footerCompany: "Company",
     footerLegal: "Legal",

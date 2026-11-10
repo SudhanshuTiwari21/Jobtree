@@ -11,6 +11,7 @@ export const site = {
   whatsappDisplay: "+91 91490 67934",
   whatsappDigits: "919149067934",
   privacyEffective: "01/08/2026",
+  playStoreUrl: "https://play.google.com/store/apps/details?id=com.jobtree.app",
 } as const;
 
 export const nav = [
